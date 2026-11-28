@@ -1,0 +1,112 @@
+import Link from "next/link";
+import { sql } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
+import { getSettings } from "@/lib/settings";
+import { currentPeriod, dateLabel, money, periodLabel } from "@/lib/format";
+import { btn, btnGhost, Card, Empty, PageHeader, Stat, Table, td, th } from "@/components/ui";
+
+export default async function Dashboard() {
+  await requireUser();
+  const { currency } = await getSettings();
+  const period = currentPeriod();
+
+  const [[totals], members, recentPayments, recentExpenses] = await Promise.all([
+    sql<{ expected: number; collected: number; unpaid: number; income: number; spent: number; spent_this_month: number }[]>`
+      SELECT
+        (SELECT COALESCE(SUM(monthly_dues), 0) FROM members
+           WHERE status = 'active' AND substr(join_date, 1, 7) <= ${period}) AS expected,
+        (SELECT COALESCE(SUM(amount), 0) FROM payments WHERE period = ${period}) AS collected,
+        (SELECT COUNT(*)::int FROM members m WHERE m.status = 'active' AND m.monthly_dues > 0
+           AND substr(m.join_date, 1, 7) <= ${period}
+           AND COALESCE((SELECT SUM(amount) FROM payments p WHERE p.member_id = m.id AND p.period = ${period}), 0)
+               < m.monthly_dues) AS unpaid,
+        (SELECT COALESCE(SUM(amount), 0) FROM payments) AS income,
+        (SELECT COALESCE(SUM(amount), 0) FROM expenses) AS spent,
+        (SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE substr(spent_on, 1, 7) = ${period}) AS spent_this_month`,
+    sql<{ status: string; n: number }[]>`SELECT status, COUNT(*)::int AS n FROM members GROUP BY status`,
+    sql<{ id: number; amount: number; period: string; paid_on: string; full_name: string; member_id: number }[]>`
+      SELECT p.id, p.amount, p.period, p.paid_on, m.full_name, m.id AS member_id
+      FROM payments p JOIN members m ON m.id = p.member_id ORDER BY p.id DESC LIMIT 6`,
+    sql<{ id: number; expense_type: string; amount: number; spent_on: string; full_name: string | null }[]>`
+      SELECT e.id, e.expense_type, e.amount, e.spent_on, m.full_name
+      FROM expenses e LEFT JOIN members m ON m.id = e.member_id ORDER BY e.spent_on DESC, e.id DESC LIMIT 6`,
+  ]);
+  const count = (s: string) => members.find((m) => m.status === s)?.n ?? 0;
+  const { expected, collected, unpaid, income, spent, spent_this_month: spentThisMonth } = totals;
+
+  return (
+    <>
+      <PageHeader
+        title="Dashboard"
+        subtitle={`Overview for ${periodLabel(period)}`}
+        actions={
+          <>
+            <Link href="/members/new" className={btnGhost}>Register member</Link>
+            <Link href="/expenses/new" className={btnGhost}>Record expense</Link>
+            <Link href="/payments/new" className={btn}>Record payment</Link>
+          </>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Active members" value={String(count("active"))} hint={`${count("inactive")} inactive · ${count("deceased")} deceased`} />
+        <Stat
+          label={`Collected · ${periodLabel(period)}`}
+          value={money(collected, currency)}
+          hint={`of ${money(expected, currency)} expected`}
+        />
+        <Stat
+          label="Not yet paid this month"
+          value={String(unpaid)}
+          hint={<Link href={`/payments?month=${period}&show=unpaid`} className="underline">See who</Link>}
+          tone={unpaid > 0 ? "bad" : "good"}
+        />
+        <Stat
+          label="Fund balance"
+          value={money(income - spent, currency)}
+          hint={`${money(income, currency)} in · ${money(spent, currency)} out (${money(spentThisMonth, currency)} this month)`}
+          tone={income - spent < 0 ? "bad" : "good"}
+        />
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <Card title="Recent payments" actions={<Link href="/payments" className="text-sm text-indigo-700 hover:underline">All</Link>}>
+          {recentPayments.length === 0 ? (
+            <Empty href="/payments/new" cta="Record payment">No payments yet.</Empty>
+          ) : (
+            <Table head={<tr><th className={th}>Member</th><th className={th}>For</th><th className={`${th} text-right`}>Amount</th></tr>}>
+              {recentPayments.map((p) => (
+                <tr key={p.id}>
+                  <td className={td}>
+                    <Link href={`/members/${p.member_id}`} className="font-medium hover:underline">{p.full_name}</Link>
+                    <div className="text-xs text-stone-500">paid {dateLabel(p.paid_on)}</div>
+                  </td>
+                  <td className={td}>{periodLabel(p.period)}</td>
+                  <td className={`${td} text-right tabular-nums`}>{money(p.amount, currency)}</td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </Card>
+        <Card title="Recent expenses" actions={<Link href="/expenses" className="text-sm text-indigo-700 hover:underline">All</Link>}>
+          {recentExpenses.length === 0 ? (
+            <Empty href="/expenses/new" cta="Record expense">No expenses yet.</Empty>
+          ) : (
+            <Table head={<tr><th className={th}>Expense</th><th className={th}>Date</th><th className={`${th} text-right`}>Cost</th></tr>}>
+              {recentExpenses.map((e) => (
+                <tr key={e.id}>
+                  <td className={td}>
+                    <div className="font-medium">{e.expense_type}</div>
+                    {e.full_name && <div className="text-xs text-stone-500">for {e.full_name}</div>}
+                  </td>
+                  <td className={td}>{dateLabel(e.spent_on)}</td>
+                  <td className={`${td} text-right tabular-nums`}>{money(e.amount, currency)}</td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}
