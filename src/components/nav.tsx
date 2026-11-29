@@ -39,38 +39,60 @@ export function Nav({ variant }: { variant: "rail" | "bar" }) {
   );
 }
 
-/** A button that opens a small dropdown; it closes on an outside click, Escape, or after a choice. */
-export function Menu({ button, label, children }: { button: ReactNode; label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+/**
+ * A button that opens a small dropdown; it closes on an outside click, Escape, scrolling, or after a
+ * choice. The dropdown is placed on the screen itself, so it isn't cut off inside scrolling tables.
+ */
+export function Menu({
+  button,
+  label,
+  children,
+  align = "right",
+  className = "flex items-center justify-center rounded-full text-stone-600 hover:text-indigo-700",
+}: {
+  button: ReactNode;
+  label: string;
+  children: ReactNode;
+  align?: "left" | "right";
+  className?: string;
+}) {
+  const [at, setAt] = useState<{ top: number; x: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
+    if (!at) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setAt(null);
     };
+    const onScroll = () => setAt(null);
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", close);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onScroll);
     return () => {
       document.removeEventListener("mousedown", close);
       document.removeEventListener("keydown", close);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onScroll);
     };
-  }, [open]);
+  }, [at]);
+
+  function toggle() {
+    if (at) return setAt(null);
+    const r = trigger.current!.getBoundingClientRect();
+    setAt({ top: r.bottom + 6, x: align === "right" ? window.innerWidth - r.right : r.left });
+  }
 
   return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        aria-label={label}
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="flex items-center justify-center rounded-full text-stone-600 hover:text-indigo-700"
-      >
+    <div ref={ref}>
+      <button ref={trigger} type="button" aria-label={label} aria-expanded={!!at} onClick={toggle} className={className}>
         {button}
       </button>
-      {open && (
+      {at && (
         <div
-          onClick={(e) => (e.target as HTMLElement).closest("a, button") && setOpen(false)}
-          className="absolute right-0 z-30 mt-2 w-56 overflow-hidden rounded-md border border-stone-200 bg-white py-1 text-sm shadow-lg"
+          style={{ top: at.top, [align]: at.x }}
+          onClick={(e) => (e.target as HTMLElement).closest("a, button") && setAt(null)}
+          className="fixed z-30 w-56 overflow-hidden rounded-md border border-stone-200 bg-white py-1 text-left text-sm font-normal normal-case tracking-normal shadow-lg"
         >
           {children}
         </div>

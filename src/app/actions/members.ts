@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { sql, newPortalToken, newSetupCode, type Signup } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { num, str, today } from "@/lib/format";
+import { deletePhoto, readPhoto, savePhoto } from "@/lib/photos";
 
 const STATUSES = ["active", "inactive", "deceased"];
 
@@ -123,4 +124,20 @@ export async function reissuePortalQr(id: number) {
     await tx`DELETE FROM member_sessions WHERE member_id = ${id}`;
   });
   redirect(`/members/${id}?saved=New+QR+code+issued`);
+}
+
+export async function uploadMemberPhoto(id: number, form: FormData) {
+  await requireUser();
+  const photo = await readPhoto(form);
+  if (typeof photo === "string") redirect(`/members/${id}?error=${encodeURIComponent(photo)}`);
+  await savePhoto(id, photo);
+  revalidatePath("/members");
+  redirect(`/members/${id}?saved=Photo+updated`);
+}
+
+export async function removeMemberPhoto(id: number) {
+  await requireUser();
+  await deletePhoto(id);
+  revalidatePath("/members");
+  redirect(`/members/${id}?saved=Photo+removed`);
 }

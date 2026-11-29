@@ -19,6 +19,7 @@ import {
   startMemberSession,
 } from "@/lib/portal";
 import { encodeMonths, getStripe, stripeCurrency, toMinorUnits } from "@/lib/stripe";
+import { deletePhoto, readPhoto, savePhoto } from "@/lib/photos";
 
 const fail = (back: string, msg: string) => redirect(`${back}?error=${encodeURIComponent(msg)}`);
 
@@ -159,4 +160,18 @@ export async function reportBereavement(token: string, form: FormData) {
   await sql`INSERT INTO bereavements ${sql(report)}`;
   revalidatePath("/", "layout");
   redirect(`${back}?saved=${encodeURIComponent("We are sorry for your loss. Your report was sent to the welfare committee.")}#bereavements`);
+}
+
+export async function uploadMyPhoto(token: string, form: FormData) {
+  const member = await requirePortalMember(token);
+  const photo = await readPhoto(form);
+  if (typeof photo === "string") return fail(`/m/${token}`, photo);
+  await savePhoto(member.id, photo);
+  redirect(`/m/${token}?saved=${encodeURIComponent("Your photo was updated.")}`);
+}
+
+export async function removeMyPhoto(token: string) {
+  const member = await requirePortalMember(token);
+  await deletePhoto(member.id);
+  redirect(`/m/${token}?saved=${encodeURIComponent("Your photo was removed.")}`);
 }

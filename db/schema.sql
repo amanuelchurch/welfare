@@ -116,6 +116,14 @@ CREATE TABLE IF NOT EXISTS online_payments (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- A member's profile photo: a small square image, uploaded by the member or an admin.
+CREATE TABLE IF NOT EXISTS member_photos (
+  member_id integer PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,
+  image bytea NOT NULL,
+  content_type text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- The app connects as the tables' owner (postgres), which row level security doesn't restrict. Turning
 -- it on with no policies keeps every table closed to Supabase's public Data API (the anon / authenticated keys).
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
@@ -128,3 +136,4 @@ ALTER TABLE expenses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE signups ENABLE ROW LEVEL SECURITY;
 ALTER TABLE member_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE online_payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE member_photos ENABLE ROW LEVEL SECURITY;

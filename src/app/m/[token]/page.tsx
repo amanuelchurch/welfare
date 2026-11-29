@@ -5,9 +5,20 @@ import { addMonths, currentPeriod, dateLabel, money, periodLabel, today } from "
 import { unpaidMonths } from "@/lib/dues";
 import { getPortalMember, memberByToken } from "@/lib/portal";
 import { getStripe, recordCheckout, stripeCurrency } from "@/lib/stripe";
-import { createPin, lockPortal, reportBereavement, startCheckout, unlockPortal } from "@/app/actions/portal";
+import {
+  createPin,
+  lockPortal,
+  removeMyPhoto,
+  reportBereavement,
+  startCheckout,
+  unlockPortal,
+  uploadMyPhoto,
+} from "@/app/actions/portal";
+import { photoUrl } from "@/lib/photos";
+import { ConfirmButton } from "@/components/confirm-button";
+import { PhotoUpload } from "@/components/photo-upload";
 import { MonthGrid } from "@/components/month-grid";
-import { btn, Card, CaseStatusBadge, Empty, Flash, input, label, Stat, Table, td, th } from "@/components/ui";
+import { Avatar, btn, Card, CaseStatusBadge, Empty, Flash, input, label, Stat, Table, td, th } from "@/components/ui";
 
 export default async function PortalPage({
   params,
@@ -91,9 +102,10 @@ export default async function PortalPage({
 
   const now = currentPeriod();
   const year = Number(now.slice(0, 4));
-  const [payments, cases] = await Promise.all([
+  const [payments, cases, photo] = await Promise.all([
     sql<Payment[]>`SELECT * FROM payments WHERE member_id = ${member.id} ORDER BY period DESC, id DESC`,
     sql<Bereavement[]>`SELECT * FROM bereavements WHERE member_id = ${member.id} ORDER BY created_at DESC`,
+    photoUrl(member),
   ]);
   const byPeriod = new Map<string, number>();
   for (const p of payments) byPeriod.set(p.period, (byPeriod.get(p.period) ?? 0) + p.amount);
@@ -112,13 +124,28 @@ export default async function PortalPage({
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-6">
       <div className="mb-6 flex items-start justify-between gap-4">
-        <div>
-          <div className="text-xs font-semibold uppercase tracking-widest text-indigo-600">{churchName}</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">{member.full_name}</h1>
-          <p className="mt-1 text-sm text-stone-500">
-            {member.member_no && <>Member #{member.member_no} · </>}
-            {money(member.monthly_dues, currency)} / month
-          </p>
+        <div className="flex items-center gap-4">
+          <div className="flex flex-col items-center gap-1">
+            <Avatar name={member.full_name} src={photo} size="xl" />
+            <PhotoUpload
+              action={uploadMyPhoto.bind(null, token)}
+              label={photo ? "Change photo" : "Add photo"}
+              className="text-xs font-medium text-indigo-700 hover:underline disabled:text-stone-400"
+            />
+            {photo && (
+              <form action={removeMyPhoto.bind(null, token)}>
+                <ConfirmButton message="Remove your photo?" className="text-xs text-stone-500 hover:text-rose-700">Remove</ConfirmButton>
+              </form>
+            )}
+          </div>
+          <div>
+            <div className="text-xs font-semibold uppercase tracking-widest text-indigo-600">{churchName}</div>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight">{member.full_name}</h1>
+            <p className="mt-1 text-sm text-stone-500">
+              {member.member_no && <>Member #{member.member_no} · </>}
+              {money(member.monthly_dues, currency)} / month
+            </p>
+          </div>
         </div>
         <form action={lockPortal.bind(null, token)}>
           <button className="text-sm text-stone-500 underline hover:text-stone-800">Sign out</button>

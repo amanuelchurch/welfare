@@ -7,13 +7,15 @@ import { currentPeriod, dateLabel, money, periodLabel } from "@/lib/format";
 import { unpaidMonths } from "@/lib/dues";
 import { baseUrl, inviteMessage, isLocked, qrSvg, shareLinks } from "@/lib/portal";
 import { deletePayment } from "@/app/actions/payments";
-import { reissuePortalQr, resetMemberPin } from "@/app/actions/members";
+import { removeMemberPhoto, reissuePortalQr, resetMemberPin, uploadMemberPhoto } from "@/app/actions/members";
+import { photoUrl } from "@/lib/photos";
+import { PhotoUpload } from "@/components/photo-upload";
 import { ConfirmButton } from "@/components/confirm-button";
 import { PaymentForm } from "@/components/payment-form";
 import { MonthGrid } from "@/components/month-grid";
 import { CopyButton } from "@/components/copy-button";
 import { Icon } from "@/components/icons";
-import { btn, btnGhost, Card, CaseStatusBadge, Field, Flash, PageHeader, Section, StatusBadge } from "@/components/ui";
+import { Avatar, btn, btnGhost, Card, CaseStatusBadge, Field, Flash, PageHeader, Section, StatusBadge } from "@/components/ui";
 
 export default async function MemberPage({
   params,
@@ -53,6 +55,7 @@ export default async function MemberPage({
   const invite = await inviteMessage(member, portalUrl);
   const share = await shareLinks(member.phone, invite);
   const pinLocked = isLocked(member);
+  const photo = await photoUrl(member);
 
   const highlights = [
     { label: "Status", value: <StatusBadge status={member.status} /> },
@@ -77,7 +80,7 @@ export default async function MemberPage({
       <PageHeader
         eyebrow="Member"
         title={member.full_name}
-        icon="member"
+        media={<Avatar name={member.full_name} src={photo} size="md" />}
         actions={
           <>
             <Link href={`/bereavements/new?member=${id}`} className={btnGhost}>Record bereavement</Link>
@@ -99,6 +102,21 @@ export default async function MemberPage({
         {/* Details */}
         <div className="lg:col-span-3">
           <Card>
+            <div className="mb-4 flex items-center gap-4">
+              <Avatar name={member.full_name} src={photo} size="lg" />
+              <div className="flex flex-col items-start gap-1 text-sm">
+                <PhotoUpload
+                  action={uploadMemberPhoto.bind(null, id)}
+                  label={photo ? "Change photo" : "Upload photo"}
+                  className="font-medium text-indigo-700 hover:underline disabled:text-stone-400"
+                />
+                {photo && (
+                  <form action={removeMemberPhoto.bind(null, id)}>
+                    <ConfirmButton message="Remove this member's photo?">Remove photo</ConfirmButton>
+                  </form>
+                )}
+              </div>
+            </div>
             <Section title="About">
               <Field label="Full name" editHref={edit}>{member.full_name}</Field>
               <Field label="Member number" editHref={edit}>{member.member_no}</Field>

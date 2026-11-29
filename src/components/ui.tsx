@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon, ObjectIcon, type IconName, type Tone } from "./icons";
@@ -21,6 +22,8 @@ export function PageHeader({
   eyebrow,
   icon,
   tone = "indigo",
+  media,
+  titleAction,
   subtitle,
   actions,
 }: {
@@ -28,16 +31,23 @@ export function PageHeader({
   eyebrow?: string;
   icon?: IconName;
   tone?: Tone;
+  /** Shown instead of the icon, e.g. a member's photo. */
+  media?: ReactNode;
+  /** Sits right after the title, e.g. a menu to switch between list views. */
+  titleAction?: ReactNode;
   subtitle?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-stone-200 bg-white px-5 py-4 shadow-sm">
       <div className="flex min-w-0 items-center gap-3">
-        {icon && <ObjectIcon name={icon} tone={tone} size="lg" />}
+        {media ?? (icon && <ObjectIcon name={icon} tone={tone} size="lg" />)}
         <div className="min-w-0">
           {eyebrow && <div className="text-xs text-stone-500">{eyebrow}</div>}
-          <h1 className="text-2xl font-semibold leading-tight tracking-tight text-stone-900">{title}</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-semibold leading-tight tracking-tight text-stone-900">{title}</h1>
+            {titleAction}
+          </div>
           {subtitle && <div className="mt-1 text-sm text-stone-500">{subtitle}</div>}
         </div>
       </div>
@@ -159,6 +169,23 @@ export function StatusBadge({ status }: { status: keyof typeof STATUS_STYLES }) 
   return (
     <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium capitalize ring-1 ${STATUS_STYLES[status]}`}>
       {status}
+    </span>
+  );
+}
+
+const AVATAR_SIZES = { sm: "h-8 w-8 text-xs", md: "h-10 w-10 text-sm", lg: "h-16 w-16 text-xl", xl: "h-24 w-24 text-3xl" };
+
+/** A member's round photo, or their initials when they have none. */
+export function Avatar({ name, src, size = "md" }: { name: string; src?: string | null; size?: keyof typeof AVATAR_SIZES }) {
+  const box = `${AVATAR_SIZES[size]} shrink-0 rounded-full`;
+  if (src) {
+    // Served from our own authenticated route, so it isn't passed through Next's image optimiser.
+    return <Image src={src} alt={name} width={96} height={96} unoptimized className={`${box} object-cover ring-1 ring-stone-200`} />;
+  }
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("");
+  return (
+    <span aria-hidden className={`${box} inline-flex items-center justify-center bg-indigo-100 font-semibold uppercase text-indigo-800 ring-1 ring-indigo-200`}>
+      {initials}
     </span>
   );
 }
