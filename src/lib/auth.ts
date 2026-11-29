@@ -26,16 +26,20 @@ export async function hasAnyUser() {
   return (await sql`SELECT 1 FROM users LIMIT 1`).length > 0;
 }
 
-export async function startSession(userId: number) {
+/**
+ * Signs the admin in. With `remember`, the session lasts SESSION_DAYS; without it, the cookie ends
+ * when the browser closes (and the server forgets it after a day at most).
+ */
+export async function startSession(userId: number, remember = true) {
   const token = crypto.randomBytes(32).toString("hex");
-  const expires = new Date(Date.now() + SESSION_DAYS * 86400_000);
+  const expires = new Date(Date.now() + (remember ? SESSION_DAYS : 1) * 86400_000);
   await sql`DELETE FROM sessions WHERE expires_at < now()`;
   await sql`INSERT INTO sessions (token, user_id, expires_at) VALUES (${token}, ${userId}, ${expires})`;
   (await cookies()).set(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
-    expires,
+    ...(remember && { expires }),
     path: "/",
   });
 }

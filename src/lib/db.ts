@@ -80,6 +80,8 @@ export type Payment = {
   note: string | null;
 };
 
+export type BereavementStatus = "pending" | "approved" | "rejected" | "paid";
+
 export type Bereavement = {
   id: number;
   member_id: number;
@@ -87,6 +89,14 @@ export type Bereavement = {
   relationship: string;
   date_of_death: string;
   notes: string | null;
+  status: BereavementStatus;
+  reported_by_member: boolean;
+  decided_at: Date | null;
+  reject_reason: string | null;
+  paid_on: string | null;
+  paid_amount: number | null;
+  paid_note: string | null;
+  created_at: Date;
 };
 
 export type Expense = {

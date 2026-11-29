@@ -12,9 +12,13 @@ export function money(amount: number, currency = "") {
   return currency ? `${sign}${currency} ${n}` : sign + n;
 }
 
-export function today() {
-  const d = new Date();
+/** A Date as YYYY-MM-DD on the server's calendar (the same day `today()` uses). */
+export function dayOf(d: Date) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function today() {
+  return dayOf(new Date());
 }
 
 export function currentPeriod() {

@@ -89,6 +89,18 @@ export function StatusBadge({ status }: { status: keyof typeof STATUS_STYLES }) 
   );
 }
 
+const CASE_STATUS = {
+  pending: { text: "Waiting for approval", style: "bg-amber-50 text-amber-800 ring-amber-200" },
+  approved: { text: "Approved", style: "bg-indigo-50 text-indigo-700 ring-indigo-200" },
+  paid: { text: "Paid", style: "bg-emerald-50 text-emerald-700 ring-emerald-200" },
+  rejected: { text: "Not approved", style: "bg-stone-100 text-stone-600 ring-stone-200" },
+};
+
+export function CaseStatusBadge({ status }: { status: keyof typeof CASE_STATUS }) {
+  const { text, style } = CASE_STATUS[status];
+  return <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${style}`}>{text}</span>;
+}
+
 export function Empty({ children, href, cta }: { children: ReactNode; href?: string; cta?: string }) {
   return (
     <div className="rounded-lg border border-dashed border-stone-300 px-6 py-10 text-center text-sm text-stone-500">

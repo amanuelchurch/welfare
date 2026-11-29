@@ -3,7 +3,8 @@ import crypto from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import QRCode from "qrcode";
-import { sql, type Member } from "./db";
+import { sql, type Bereavement, type Member } from "./db";
+import { dateLabel, money } from "./format";
 import { getSettings } from "./settings";
 
 // Members sign in to their own portal (/m/<portal token>) with a PIN. Kept apart from admin sessions.
@@ -79,6 +80,26 @@ export async function inviteMessage(member: Pick<Member, "full_name" | "setup_co
   return member.setup_code
     ? `${churchName} welfare: Hi ${first}, here is your member page: ${url} Your setup code is ${member.setup_code}. Open the link and enter the code to create your PIN.`
     : `${churchName} welfare: Hi ${first}, here is your member page: ${url} Open it and enter your PIN to see your contributions and pay.`;
+}
+
+/** The text an admin sends a member about their bereavement report, for its current status. */
+export async function bereavementMessage(
+  member: Pick<Member, "full_name">,
+  c: Pick<Bereavement, "deceased_name" | "status" | "reject_reason" | "paid_on" | "paid_amount">,
+  url: string,
+) {
+  const { churchName, currency } = await getSettings();
+  const hi = `${churchName} welfare: Hi ${member.full_name.split(" ")[0]},`;
+  switch (c.status) {
+    case "approved":
+      return `${hi} we are sorry for your loss. Your report about ${c.deceased_name} has been approved and the welfare committee will support you. Details: ${url}`;
+    case "paid":
+      return `${hi} the welfare support of ${money(c.paid_amount ?? 0, currency)} for ${c.deceased_name} was paid on ${dateLabel(c.paid_on!)}. Details: ${url}`;
+    case "rejected":
+      return `${hi} your report about ${c.deceased_name} could not be approved${c.reject_reason ? `: ${c.reject_reason}` : "."} Please contact the welfare committee.`;
+    default:
+      return null;
+  }
 }
 
 /** sms: and WhatsApp links that open the admin's own messaging app with the message filled in. */

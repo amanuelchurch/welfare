@@ -11,8 +11,9 @@ const QUERIES: Record<string, string> = {
                b.deceased_name, b.relationship, e.description
              FROM expenses e LEFT JOIN members m ON m.id = e.member_id
              LEFT JOIN bereavements b ON b.id = e.bereavement_id ORDER BY e.spent_on`,
-  bereavements: `SELECT m.full_name AS member, b.deceased_name, b.relationship, b.date_of_death,
-                   COALESCE((SELECT SUM(amount) FROM expenses e WHERE e.bereavement_id = b.id), 0) AS total_cost, b.notes
+  bereavements: `SELECT m.full_name AS member, b.deceased_name, b.relationship, b.date_of_death, b.status,
+                   COALESCE((SELECT SUM(amount) FROM expenses e WHERE e.bereavement_id = b.id), 0) AS total_cost,
+                   b.paid_on, b.paid_amount, b.paid_note, b.notes
                  FROM bereavements b JOIN members m ON m.id = b.member_id ORDER BY b.date_of_death`,
 };
 

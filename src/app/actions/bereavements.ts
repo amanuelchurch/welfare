@@ -6,6 +6,8 @@ import { sql } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { str } from "@/lib/format";
 
+const isSelf = (relationship: string) => relationship.toLowerCase().startsWith("self");
+
 export async function createBereavement(form: FormData) {
   await requireUser();
   const back = str(form, "back") || "/bereavements/new";
@@ -28,7 +30,7 @@ export async function createBereavement(form: FormData) {
   const caseId = await sql.begin(async (tx) => {
     const [created] = await tx<{ id: number }[]>`INSERT INTO bereavements ${tx(b)} RETURNING id`;
     // When the member themself has died, mark them so they drop out of dues tracking.
-    if (b.relationship.toLowerCase().startsWith("self")) {
+    if (isSelf(b.relationship)) {
       await tx`UPDATE members SET status = 'deceased' WHERE id = ${b.member_id}`;
     }
     return created.id;
@@ -42,4 +44,54 @@ export async function deleteBereavement(id: number) {
   await sql`DELETE FROM bereavements WHERE id = ${id}`;
   revalidatePath("/", "layout");
   redirect("/bereavements?saved=Case+deleted");
+}
+
+/** Approves a case a member reported from their portal. */
+export async function approveBereavement(id: number) {
+  await requireUser();
+  await sql.begin(async (tx) => {
+    const [c] = await tx<{ member_id: number; relationship: string }[]>`
+      UPDATE bereavements SET status = 'approved', decided_at = now(), reject_reason = NULL
+      WHERE id = ${id} AND status = 'pending'
+      RETURNING member_id, relationship`;
+    if (c && isSelf(c.relationship)) {
+      await tx`UPDATE members SET status = 'deceased' WHERE id = ${c.member_id}`;
+    }
+  });
+  revalidatePath("/", "layout");
+  redirect(`/bereavements/${id}?saved=` + encodeURIComponent("Approved. Send the member the approval message."));
+}
+
+export async function rejectBereavement(id: number, form: FormData) {
+  await requireUser();
+  await sql`
+    UPDATE bereavements SET status = 'rejected', decided_at = now(), reject_reason = ${str(form, "reason") || null}
+    WHERE id = ${id} AND status = 'pending'`;
+  revalidatePath("/", "layout");
+  redirect(`/bereavements/${id}?saved=` + encodeURIComponent("Report not approved. You can let the member know."));
+}
+
+/** Records that the support for an approved case has been paid out; the amount is the case's expenses. */
+export async function markBereavementPaid(id: number, form: FormData) {
+  await requireUser();
+  const paidOn = str(form, "paid_on");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) {
+    redirect(`/bereavements/${id}?error=` + encodeURIComponent("Choose the date it was paid."));
+  }
+  await sql`
+    UPDATE bereavements SET status = 'paid', paid_on = ${paidOn}, paid_note = ${str(form, "paid_note") || null},
+      paid_amount = (SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE bereavement_id = ${id})
+    WHERE id = ${id} AND status = 'approved'`;
+  revalidatePath("/", "layout");
+  redirect(`/bereavements/${id}?saved=` + encodeURIComponent("Marked as paid. You can let the member know."));
+}
+
+/** Undoes "paid" (e.g. marked by mistake), so expenses can be changed again. */
+export async function undoBereavementPaid(id: number) {
+  await requireUser();
+  await sql`
+    UPDATE bereavements SET status = 'approved', paid_on = NULL, paid_amount = NULL, paid_note = NULL
+    WHERE id = ${id} AND status = 'paid'`;
+  revalidatePath("/", "layout");
+  redirect(`/bereavements/${id}?saved=Payment+record+removed`);
 }

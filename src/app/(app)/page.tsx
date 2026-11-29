@@ -10,7 +10,7 @@ export default async function Dashboard() {
   const { currency } = await getSettings();
   const period = currentPeriod();
 
-  const [[totals], members, recentPayments, recentExpenses] = await Promise.all([
+  const [[totals], members, recentPayments, recentExpenses, [{ n: pendingReports }]] = await Promise.all([
     sql<{ expected: number; collected: number; unpaid: number; income: number; spent: number; spent_this_month: number }[]>`
       SELECT
         (SELECT COALESCE(SUM(monthly_dues), 0) FROM members
@@ -30,6 +30,7 @@ export default async function Dashboard() {
     sql<{ id: number; expense_type: string; amount: number; spent_on: string; full_name: string | null }[]>`
       SELECT e.id, e.expense_type, e.amount, e.spent_on, m.full_name
       FROM expenses e LEFT JOIN members m ON m.id = e.member_id ORDER BY e.spent_on DESC, e.id DESC LIMIT 6`,
+    sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM bereavements WHERE status = 'pending'`,
   ]);
   const count = (s: string) => members.find((m) => m.status === s)?.n ?? 0;
   const { expected, collected, unpaid, income, spent, spent_this_month: spentThisMonth } = totals;
@@ -47,6 +48,18 @@ export default async function Dashboard() {
           </>
         }
       />
+
+      {pendingReports > 0 && (
+        <Link
+          href="/bereavements"
+          className="mb-5 block rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100"
+        >
+          <span className="font-semibold">
+            {pendingReports} bereavement report{pendingReports > 1 ? "s" : ""} from members waiting for approval
+          </span>{" "}
+          → review
+        </Link>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Active members" value={String(count("active"))} hint={`${count("inactive")} inactive · ${count("deceased")} deceased`} />

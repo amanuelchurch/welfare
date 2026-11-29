@@ -36,7 +36,7 @@ export async function login(form: FormData) {
   if (!user || !verifyPassword(password, user.password_hash)) {
     redirect("/login?error=" + encodeURIComponent("Wrong username or password."));
   }
-  await startSession(user.id);
+  await startSession(user.id, form.get("remember") === "on");
   redirect("/");
 }
 

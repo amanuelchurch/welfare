@@ -12,7 +12,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { PaymentForm } from "@/components/payment-form";
 import { MonthGrid } from "@/components/month-grid";
 import { CopyButton } from "@/components/copy-button";
-import { btn, btnGhost, Card, Empty, Flash, PageHeader, StatusBadge, Table, td, th } from "@/components/ui";
+import { btn, btnGhost, Card, CaseStatusBadge, Empty, Flash, PageHeader, StatusBadge, Table, td, th } from "@/components/ui";
 
 export default async function MemberPage({
   params,
@@ -170,6 +170,7 @@ export default async function MemberPage({
                   <th className={th}>Deceased</th>
                   <th className={th}>Relationship</th>
                   <th className={th}>Date of death</th>
+                  <th className={th}>Status</th>
                   <th className={`${th} text-right`}>Total spent</th>
                 </tr>
               }
@@ -181,6 +182,7 @@ export default async function MemberPage({
                   </td>
                   <td className={td}>{c.relationship}</td>
                   <td className={td}>{dateLabel(c.date_of_death)}</td>
+                  <td className={td}><CaseStatusBadge status={c.status} /></td>
                   <td className={`${td} text-right tabular-nums`}>{money(c.total, currency)}</td>
                 </tr>
               ))}

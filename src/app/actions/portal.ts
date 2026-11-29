@@ -139,3 +139,24 @@ export async function submitSignup(form: FormData) {
   revalidatePath("/", "layout");
   redirect("/join?done=1");
 }
+
+/** A member tells the welfare committee about a death; it waits for an admin to approve it. */
+export async function reportBereavement(token: string, form: FormData) {
+  const member = await requirePortalMember(token);
+  const back = `/m/${token}`;
+  const report = {
+    member_id: member.id,
+    deceased_name: str(form, "deceased_name"),
+    relationship: str(form, "relationship"),
+    date_of_death: str(form, "date_of_death"),
+    notes: str(form, "notes") || null,
+    status: "pending",
+    reported_by_member: true,
+  };
+  if (!report.deceased_name) fail(back, "Please enter the name of the person who died.");
+  if (!report.relationship) fail(back, "Please enter their relationship to you.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(report.date_of_death)) fail(back, "Please enter the date of death.");
+  await sql`INSERT INTO bereavements ${sql(report)}`;
+  revalidatePath("/", "layout");
+  redirect(`${back}?saved=${encodeURIComponent("We are sorry for your loss. Your report was sent to the welfare committee.")}#bereavements`);
+}

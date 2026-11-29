@@ -25,8 +25,10 @@ export async function recordExpense(form: FormData) {
   if (!(expense.amount > 0)) fail("Cost must be greater than zero.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(expense.spent_on)) fail("Date is required.");
   if (bereavementId) {
-    const [b] = await sql<{ member_id: number }[]>`SELECT member_id FROM bereavements WHERE id = ${bereavementId}`;
+    const [b] = await sql<{ member_id: number; status: string }[]>`
+      SELECT member_id, status FROM bereavements WHERE id = ${bereavementId}`;
     if (!b) fail("That bereavement case no longer exists.");
+    if (b!.status !== "approved") fail("Expenses can only be added to an approved case that isn't marked paid yet.");
     memberId = b!.member_id;
   }
 

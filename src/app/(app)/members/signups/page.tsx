@@ -2,7 +2,7 @@ import Link from "next/link";
 import { sql, type Signup } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
-import { dateLabel } from "@/lib/format";
+import { dateLabel, dayOf } from "@/lib/format";
 import { approveSignup, rejectSignup } from "@/app/actions/members";
 import { ConfirmButton } from "@/components/confirm-button";
 import { btn, btnGhost, Card, Empty, Flash, input, label, PageHeader } from "@/components/ui";
@@ -38,7 +38,7 @@ export default async function SignupsPage({
                 <div><dt className="text-stone-500">Phone</dt><dd>{s.phone ?? "—"}</dd></div>
                 <div><dt className="text-stone-500">Email</dt><dd className="break-all">{s.email ?? "—"}</dd></div>
                 <div><dt className="text-stone-500">Address</dt><dd>{s.address ?? "—"}</dd></div>
-                <div><dt className="text-stone-500">Registered</dt><dd>{dateLabel(s.created_at.toISOString().slice(0, 10))}{s.gender && ` · ${s.gender}`}</dd></div>
+                <div><dt className="text-stone-500">Registered</dt><dd>{dateLabel(dayOf(s.created_at))}{s.gender && ` · ${s.gender}`}</dd></div>
               </dl>
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <form action={approveSignup.bind(null, s.id)} className="flex flex-wrap items-end gap-2">

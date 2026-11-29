@@ -1,13 +1,13 @@
 import { notFound, redirect } from "next/navigation";
-import { sql, type Payment } from "@/lib/db";
+import { sql, type Bereavement, type Payment } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
-import { addMonths, currentPeriod, dateLabel, money, periodLabel } from "@/lib/format";
+import { addMonths, currentPeriod, dateLabel, money, periodLabel, today } from "@/lib/format";
 import { unpaidMonths } from "@/lib/dues";
 import { getPortalMember, memberByToken } from "@/lib/portal";
 import { getStripe, recordCheckout, stripeCurrency } from "@/lib/stripe";
-import { createPin, lockPortal, startCheckout, unlockPortal } from "@/app/actions/portal";
+import { createPin, lockPortal, reportBereavement, startCheckout, unlockPortal } from "@/app/actions/portal";
 import { MonthGrid } from "@/components/month-grid";
-import { btn, Card, Empty, Flash, input, label, Stat, Table, td, th } from "@/components/ui";
+import { btn, Card, CaseStatusBadge, Empty, Flash, input, label, Stat, Table, td, th } from "@/components/ui";
 
 export default async function PortalPage({
   params,
@@ -20,7 +20,7 @@ export default async function PortalPage({
   const sp = await searchParams;
   const found = await memberByToken(token);
   if (!found) notFound();
-  const { churchName, currency } = await getSettings();
+  const { churchName, currency, relationships } = await getSettings();
   const member = await getPortalMember(token);
 
   if (!member) {
@@ -91,8 +91,10 @@ export default async function PortalPage({
 
   const now = currentPeriod();
   const year = Number(now.slice(0, 4));
-  const payments = await sql<Payment[]>`
-    SELECT * FROM payments WHERE member_id = ${member.id} ORDER BY period DESC, id DESC`;
+  const [payments, cases] = await Promise.all([
+    sql<Payment[]>`SELECT * FROM payments WHERE member_id = ${member.id} ORDER BY period DESC, id DESC`,
+    sql<Bereavement[]>`SELECT * FROM bereavements WHERE member_id = ${member.id} ORDER BY created_at DESC`,
+  ]);
   const byPeriod = new Map<string, number>();
   for (const p of payments) byPeriod.set(p.period, (byPeriod.get(p.period) ?? 0) + p.amount);
   const totalPaid = payments.reduce((s, p) => s + p.amount, 0);
@@ -160,6 +162,61 @@ export default async function PortalPage({
       <div className="mt-6">
         <Card title={`${year}`}>
           <MonthGrid member={member} byPeriod={byPeriod} year={year} className="grid grid-cols-4 gap-2 sm:grid-cols-6" />
+        </Card>
+      </div>
+
+      <div className="mt-6" id="bereavements">
+        <Card title="Bereavement">
+          {cases.length > 0 && (
+            <ul className="-mt-1 mb-5 divide-y divide-stone-100">
+              {cases.map((c) => (
+                <li key={c.id} className="py-3 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium">
+                      {c.deceased_name} <span className="font-normal text-stone-500">({c.relationship})</span>
+                    </span>
+                    <CaseStatusBadge status={c.status} />
+                  </div>
+                  <div className="mt-1 text-xs text-stone-500">
+                    Died {dateLabel(c.date_of_death)}
+                    {c.status === "paid" && c.paid_on && (
+                      <> · Support of {money(c.paid_amount ?? 0, currency)} paid on {dateLabel(c.paid_on)}</>
+                    )}
+                    {c.status === "rejected" && c.reject_reason && <> · {c.reject_reason}</>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form action={reportBereavement.bind(null, token)} className="grid gap-3 sm:grid-cols-2">
+            <p className="text-sm text-stone-600 sm:col-span-2">
+              Has someone close to you died? Let the welfare committee know here. An admin will review it and contact you.
+            </p>
+            <div className="sm:col-span-2">
+              <label className={label}>Name of the person who died *</label>
+              <input name="deceased_name" required className={input} />
+            </div>
+            <div>
+              <label className={label}>Relationship to you *</label>
+              <input name="relationship" required list="portal-relationships" className={input} placeholder="Pick or type…" />
+              <datalist id="portal-relationships">
+                {relationships
+                  .filter((r) => !r.toLowerCase().startsWith("self"))
+                  .map((r) => <option key={r} value={r} />)}
+              </datalist>
+            </div>
+            <div>
+              <label className={label}>Date of death *</label>
+              <input name="date_of_death" type="date" required max={today()} defaultValue={today()} className={input} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={label}>Funeral details</label>
+              <textarea name="notes" rows={2} className={input} placeholder="Funeral date and place, contact person, anything the committee should know" />
+            </div>
+            <div className="sm:col-span-2">
+              <button className={btn}>Report bereavement</button>
+            </div>
+          </form>
         </Card>
       </div>
 
