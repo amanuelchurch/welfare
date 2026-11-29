@@ -13,7 +13,7 @@ export default async function NewExpensePage({ searchParams }: { searchParams: P
     SELECT id, full_name FROM members ORDER BY lower(full_name)`;
   return (
     <>
-      <PageHeader
+      <PageHeader icon="expenses" tone="amber" eyebrow="Expenses"
         title="Record expense"
         subtitle={
           <>

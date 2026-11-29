@@ -50,7 +50,7 @@ export default async function ExpensesPage({
 
   return (
     <>
-      <PageHeader
+      <PageHeader icon="expenses" tone="amber"
         title="Expenses"
         subtitle="All money spent from the welfare fund"
         actions={

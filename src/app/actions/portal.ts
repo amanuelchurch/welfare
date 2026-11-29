@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/auth";
-import { getSettings } from "@/lib/settings";
+import { getSettings, welfareName } from "@/lib/settings";
 import { addMonths, currentPeriod, periodLabel, str } from "@/lib/format";
 import { paidByPeriod, unpaidMonths } from "@/lib/dues";
 import {
@@ -100,7 +100,7 @@ export async function startCheckout(token: string, form: FormData) {
         price_data: {
           currency: currency!,
           unit_amount: toMinorUnits(m.short, currency!),
-          product_data: { name: `${churchName} welfare contribution – ${periodLabel(m.period)}` },
+          product_data: { name: `${welfareName(churchName)} contribution – ${periodLabel(m.period)}` },
         },
       })),
       customer_email: member.email ?? undefined,

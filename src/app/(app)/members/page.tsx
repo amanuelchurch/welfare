@@ -33,7 +33,7 @@ export default async function MembersPage({
 
   return (
     <>
-      <PageHeader
+      <PageHeader icon="members" tone="indigo"
         title="Members"
         subtitle={`${rows.length} shown`}
         actions={
@@ -52,7 +52,7 @@ export default async function MembersPage({
       <Card>
         <form className="mb-4 flex flex-wrap gap-2">
           <input name="q" defaultValue={q} placeholder="Search name, number or phone" className={`${input} max-w-xs`} />
-          <select name="status" defaultValue={status} className={`${input} w-auto`}>
+          <select name="status" defaultValue={status} className={`${input} max-w-[12rem]`}>
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
             <option value="deceased">Deceased</option>

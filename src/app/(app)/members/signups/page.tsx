@@ -20,7 +20,7 @@ export default async function SignupsPage({
 
   return (
     <>
-      <PageHeader
+      <PageHeader icon="signup" tone="amber" eyebrow="Members"
         title="Sign-ups waiting for approval"
         subtitle="People who registered themselves on the join page."
         actions={<Link href="/members" className={btnGhost}>Back to members</Link>}

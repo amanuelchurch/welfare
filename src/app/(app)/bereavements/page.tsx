@@ -35,7 +35,7 @@ export default async function BereavementsPage({ searchParams }: { searchParams:
 
   return (
     <>
-      <PageHeader
+      <PageHeader icon="bereavement" tone="violet"
         title="Bereavements"
         subtitle={`When a member loses a loved one — ${rows.length} case(s), ${money(total, currency)} spent in total`}
         actions={<Link href="/bereavements/new" className={btn}>Record bereavement</Link>}

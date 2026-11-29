@@ -11,7 +11,7 @@ export default async function NewMemberPage({ searchParams }: { searchParams: Pr
   const { defaultDues } = await getSettings();
   return (
     <>
-      <PageHeader title="Register member" />
+      <PageHeader icon="member" tone="indigo" eyebrow="Members" title="Register member" />
       <Flash error={error} />
       <Card>
         <MemberForm action={createMember} member={{ join_date: today() }} defaultDues={defaultDues} cancelHref="/members" />

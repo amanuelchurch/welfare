@@ -10,7 +10,7 @@ export default async function NewPaymentPage({ searchParams }: { searchParams: P
     SELECT id, full_name, member_no, monthly_dues FROM members WHERE status != 'deceased' ORDER BY lower(full_name)`;
   return (
     <>
-      <PageHeader
+      <PageHeader icon="payments" tone="emerald" eyebrow="Payments"
         title="Record payment"
         subtitle="Paying several months at once? Choose the first month and the number of months."
       />

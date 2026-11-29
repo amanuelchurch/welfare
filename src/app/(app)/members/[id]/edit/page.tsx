@@ -22,7 +22,7 @@ export default async function EditMemberPage({
   const { defaultDues } = await getSettings();
   return (
     <>
-      <PageHeader title={`Edit ${member.full_name}`} />
+      <PageHeader icon="member" tone="indigo" eyebrow="Member" title={`Edit ${member.full_name}`} />
       <Flash error={error} />
       <Card>
         <MemberForm

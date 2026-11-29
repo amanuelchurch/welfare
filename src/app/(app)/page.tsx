@@ -37,7 +37,7 @@ export default async function Dashboard() {
 
   return (
     <>
-      <PageHeader
+      <PageHeader icon="home" tone="sky"
         title="Dashboard"
         subtitle={`Overview for ${periodLabel(period)}`}
         actions={
@@ -83,7 +83,7 @@ export default async function Dashboard() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card title="Recent payments" actions={<Link href="/payments" className="text-sm text-indigo-700 hover:underline">All</Link>}>
+        <Card title="Recent payments" icon="payments" tone="emerald" actions={<Link href="/payments" className="text-sm text-indigo-700 hover:underline">All</Link>}>
           {recentPayments.length === 0 ? (
             <Empty href="/payments/new" cta="Record payment">No payments yet.</Empty>
           ) : (
@@ -101,7 +101,7 @@ export default async function Dashboard() {
             </Table>
           )}
         </Card>
-        <Card title="Recent expenses" actions={<Link href="/expenses" className="text-sm text-indigo-700 hover:underline">All</Link>}>
+        <Card title="Recent expenses" icon="expenses" tone="amber" actions={<Link href="/expenses" className="text-sm text-indigo-700 hover:underline">All</Link>}>
           {recentExpenses.length === 0 ? (
             <Empty href="/expenses/new" cta="Record expense">No expenses yet.</Empty>
           ) : (

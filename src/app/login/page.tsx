@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getUser, hasAnyUser } from "@/lib/auth";
-import { getSettings } from "@/lib/settings";
+import { getSettings, welfareName } from "@/lib/settings";
 import { login } from "@/app/actions/auth";
 import { btn, btnGhost, Flash, input, label } from "@/components/ui";
+import { Badge } from "@/components/brand";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +13,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   if (await getUser()) redirect("/");
   const { error } = await searchParams;
   const { churchName } = await getSettings();
-  // "Amanuel Welfare" already says it; "Grace Chapel" needs the word added.
-  const fullName = /welfare/i.test(churchName) ? churchName : `${churchName} Welfare`;
+  const fullName = welfareName(churchName);
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-2">
@@ -21,7 +21,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <main className="flex min-h-screen flex-col bg-stone-50 px-4">
         <div className="flex flex-1 flex-col items-center justify-center py-10">
           <div className="mb-8 flex flex-col items-center text-center">
-            <Badge />
+            <Badge className="h-24 w-24 drop-shadow-sm" />
             <div className="mt-3 text-2xl font-bold tracking-tight text-indigo-950">{fullName}</div>
           </div>
 
@@ -100,26 +100,6 @@ function HeartIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className={className}>
       <path d="M12 21s-7.5-4.6-9.6-9.3C1 8.4 3 5 6.4 5c2 0 3.6 1.1 4.6 2.6h2C14 6.1 15.6 5 17.6 5 21 5 23 8.4 21.6 11.7 19.5 16.4 12 21 12 21z" />
-    </svg>
-  );
-}
-
-/** Two hands holding a heart, on an indigo disc. */
-function Badge() {
-  return (
-    <svg viewBox="0 0 96 96" className="h-24 w-24 drop-shadow-sm" aria-hidden>
-      <circle cx="48" cy="48" r="46" className="fill-indigo-700" />
-      <circle cx="48" cy="48" r="40" className="fill-none stroke-indigo-400" strokeWidth="1.5" />
-      <path
-        d="M48 58s-11-6.8-14.1-13.6C32 40 34.6 35 39.6 35c3 0 5.3 1.6 6.7 3.8h3.4c1.4-2.2 3.7-3.8 6.7-3.8 5 0 7.6 5 5.7 9.4C59 51.2 48 58 48 58z"
-        className="fill-white"
-      />
-      <path
-        d="M22 56c6 0 10 2 14 6l6 5c2 1.6 4 2.4 6 2.4M74 56c-6 0-10 2-14 6l-6 5c-2 1.6-4 2.4-6 2.4"
-        className="fill-none stroke-sky-200"
-        strokeWidth="4"
-        strokeLinecap="round"
-      />
     </svg>
   );
 }

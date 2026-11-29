@@ -12,7 +12,8 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { PaymentForm } from "@/components/payment-form";
 import { MonthGrid } from "@/components/month-grid";
 import { CopyButton } from "@/components/copy-button";
-import { btn, btnGhost, Card, CaseStatusBadge, Empty, Flash, PageHeader, StatusBadge, Table, td, th } from "@/components/ui";
+import { Icon } from "@/components/icons";
+import { btn, btnGhost, Card, CaseStatusBadge, Field, Flash, PageHeader, Section, StatusBadge } from "@/components/ui";
 
 export default async function MemberPage({
   params,
@@ -43,169 +44,194 @@ export default async function MemberPage({
 
   // Months owed: from the month they joined up to this month, while active.
   const owed = unpaidMonths(member, byPeriod, now);
-  const owedMonths = owed.length;
   const arrears = owed.reduce((s, m) => s + m.short, 0);
 
   const back = `/members/${id}`;
+  const edit = `/members/${id}/edit`;
   const portalUrl = `${await baseUrl()}/m/${member.portal_token}`;
   const qr = await qrSvg(portalUrl);
   const invite = await inviteMessage(member, portalUrl);
   const share = await shareLinks(member.phone, invite);
   const pinLocked = isLocked(member);
 
+  const highlights = [
+    { label: "Status", value: <StatusBadge status={member.status} /> },
+    { label: "Member no.", value: member.member_no ?? "—" },
+    { label: "Monthly", value: money(member.monthly_dues, currency) },
+    { label: "Total contributed", value: money(totalPaid, currency) },
+    {
+      label: "Outstanding",
+      value: (
+        <span className={arrears > 0 ? "text-rose-700" : "text-emerald-700"}>
+          {money(arrears, currency)}
+          <span className="ml-1 text-xs font-normal text-stone-500">
+            {member.status !== "active" ? "(not tracked)" : owed.length ? `(${owed.length} mo.)` : "(up to date)"}
+          </span>
+        </span>
+      ),
+    },
+  ];
+
   return (
     <>
       <PageHeader
+        eyebrow="Member"
         title={member.full_name}
-        subtitle={
-          <span className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={member.status} />
-            {member.member_no && <span>#{member.member_no}</span>}
-            <span>Joined {dateLabel(member.join_date)}</span>
-            <span>· {money(member.monthly_dues, currency)} / month</span>
-          </span>
-        }
+        icon="member"
         actions={
           <>
             <Link href={`/bereavements/new?member=${id}`} className={btnGhost}>Record bereavement</Link>
-            <Link href={`/members/${id}/edit`} className={btn}>Edit</Link>
+            <Link href={edit} className={btnGhost}>Edit</Link>
           </>
         }
       />
+      <dl className="-mt-2 mb-4 grid grid-cols-2 gap-x-6 gap-y-3 rounded-lg border border-stone-200 bg-white px-5 py-3 shadow-sm sm:grid-cols-3 lg:grid-cols-5">
+        {highlights.map((h) => (
+          <div key={h.label}>
+            <dt className="text-xs text-stone-500">{h.label}</dt>
+            <dd className="mt-0.5 text-sm font-semibold tabular-nums text-stone-900">{h.value}</dd>
+          </div>
+        ))}
+      </dl>
       <Flash error={sp.error} saved={sp.saved} />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
-          <div className="text-xs font-semibold uppercase tracking-wide text-stone-500">Total contributed</div>
-          <div className="mt-2 text-2xl font-bold tabular-nums">{money(totalPaid, currency)}</div>
+      <div className="grid items-start gap-4 lg:grid-cols-12">
+        {/* Details */}
+        <div className="lg:col-span-3">
+          <Card>
+            <Section title="About">
+              <Field label="Full name" editHref={edit}>{member.full_name}</Field>
+              <Field label="Member number" editHref={edit}>{member.member_no}</Field>
+              <Field label="Gender" editHref={edit}>{member.gender}</Field>
+              <Field label="Date joined" editHref={edit}>{dateLabel(member.join_date)}</Field>
+              <Field label="Monthly contribution" editHref={edit}>{money(member.monthly_dues, currency)}</Field>
+              <Field label="Status" editHref={edit}><span className="capitalize">{member.status}</span></Field>
+            </Section>
+            <Section title="Get in Touch">
+              <Field label="Phone" editHref={edit}>
+                {member.phone && <a href={`tel:${member.phone}`} className="text-indigo-700 hover:underline">{member.phone}</a>}
+              </Field>
+              <Field label="Email" editHref={edit}>
+                {member.email && <a href={`mailto:${member.email}`} className="text-indigo-700 hover:underline">{member.email}</a>}
+              </Field>
+              <Field label="Address" editHref={edit}>{member.address}</Field>
+            </Section>
+            <Section title="Notes" open={!!member.notes}>
+              <Field label="Next of kin, family, other notes" editHref={edit}>
+                {member.notes && <span className="whitespace-pre-wrap">{member.notes}</span>}
+              </Field>
+            </Section>
+          </Card>
         </div>
-        <div className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
-          <div className="text-xs font-semibold uppercase tracking-wide text-stone-500">Outstanding</div>
-          <div className={`mt-2 text-2xl font-bold tabular-nums ${arrears > 0 ? "text-rose-700" : "text-emerald-700"}`}>
-            {money(arrears, currency)}
-          </div>
-          <div className="mt-1 text-xs text-stone-500">
-            {member.status !== "active" ? "Not tracked (not active)" : owedMonths === 0 ? "Up to date" : `${owedMonths} month(s) not fully paid`}
-          </div>
-        </div>
-        <div className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
-          <div className="text-xs font-semibold uppercase tracking-wide text-stone-500">Welfare support received</div>
-          <div className="mt-2 text-2xl font-bold tabular-nums">{money(supportTotal, currency)}</div>
-          <div className="mt-1 text-xs text-stone-500">{cases.length} bereavement case(s)</div>
-        </div>
-      </div>
 
-      <div className="mt-6">
-        <Card
-          title={`Payments in ${year}`}
-          actions={
-            <div className="flex gap-3 text-sm">
-              <Link href={`?year=${year - 1}`} className="text-indigo-700 hover:underline">← {year - 1}</Link>
-              <Link href={`?year=${year + 1}`} className="text-indigo-700 hover:underline">{year + 1} →</Link>
-            </div>
-          }
-        >
-          <MonthGrid member={member} byPeriod={byPeriod} year={year} />
-        </Card>
-      </div>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-5">
-        <div className="lg:col-span-2">
-          <Card title="Record a payment">
+        {/* Activity */}
+        <div className="space-y-4 lg:col-span-5">
+          <Card title="Record a payment" icon="payments" tone="emerald">
             {member.status === "deceased" ? (
               <p className="text-sm text-stone-500">This member is marked as deceased.</p>
             ) : (
               <PaymentForm member={member} back={back} done={back} />
             )}
           </Card>
-        </div>
-        <div className="lg:col-span-3">
-          <Card title="Payment history">
+
+          <Card
+            title={`Payments in ${year}`}
+            icon="calendar"
+            tone="sky"
+            actions={
+              <div className="flex gap-3 text-sm">
+                <Link href={`?year=${year - 1}`} className="text-indigo-700 hover:underline">← {year - 1}</Link>
+                <Link href={`?year=${year + 1}`} className="text-indigo-700 hover:underline">{year + 1} →</Link>
+              </div>
+            }
+          >
+            <MonthGrid member={member} byPeriod={byPeriod} year={year} className="grid grid-cols-4 gap-2 sm:grid-cols-6" />
+          </Card>
+
+          <Card title="Payment history" icon="payments" tone="emerald" count={payments.length}>
             {payments.length === 0 ? (
-              <Empty>No payments recorded yet.</Empty>
+              <p className="py-4 text-center text-sm text-stone-500">No payments recorded yet.</p>
             ) : (
-              <Table
-                head={
-                  <tr>
-                    <th className={th}>Month</th>
-                    <th className={th}>Received</th>
-                    <th className={th}>Method</th>
-                    <th className={`${th} text-right`}>Amount</th>
-                    <th className={th}></th>
-                  </tr>
-                }
-              >
+              <ol className="relative ml-3 border-l border-stone-200">
                 {payments.map((p) => (
-                  <tr key={p.id}>
-                    <td className={td}>{periodLabel(p.period)}</td>
-                    <td className={td}>
-                      {dateLabel(p.paid_on)}
-                      {p.reference && <div className="text-xs text-stone-500">Ref {p.reference}</div>}
-                    </td>
-                    <td className={td}>{p.method ?? "—"}</td>
-                    <td className={`${td} text-right tabular-nums`}>{money(p.amount, currency)}</td>
-                    <td className={`${td} text-right`}>
-                      <form action={deletePayment.bind(null, p.id)}>
-                        <ConfirmButton message={`Delete the ${periodLabel(p.period)} payment of ${money(p.amount, currency)}?`}>
-                          Delete
-                        </ConfirmButton>
-                      </form>
-                    </td>
-                  </tr>
+                  <li key={p.id} className="relative pb-4 pl-6 last:pb-0">
+                    <span className="absolute -left-3 top-0 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white ring-4 ring-white">
+                      <Icon name="payments" className="h-3.5 w-3.5" />
+                    </span>
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="text-sm font-medium text-stone-900">Payment for {periodLabel(p.period)}</div>
+                        <div className="text-xs text-stone-500">
+                          Received {dateLabel(p.paid_on)}
+                          {p.method && ` · ${p.method}`}
+                          {p.reference && ` · Ref ${p.reference}`}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-sm font-semibold tabular-nums">{money(p.amount, currency)}</div>
+                        <form action={deletePayment.bind(null, p.id)}>
+                          <ConfirmButton message={`Delete the ${periodLabel(p.period)} payment of ${money(p.amount, currency)}?`}>
+                            Delete
+                          </ConfirmButton>
+                        </form>
+                      </div>
+                    </div>
+                  </li>
                 ))}
-              </Table>
+              </ol>
             )}
           </Card>
         </div>
-      </div>
 
-      <div className="mt-6">
-        <Card title="Bereavement cases">
-          {cases.length === 0 ? (
-            <Empty href={`/bereavements/new?member=${id}`} cta="Record bereavement">No bereavements recorded.</Empty>
-          ) : (
-            <Table
-              head={
-                <tr>
-                  <th className={th}>Deceased</th>
-                  <th className={th}>Relationship</th>
-                  <th className={th}>Date of death</th>
-                  <th className={th}>Status</th>
-                  <th className={`${th} text-right`}>Total spent</th>
-                </tr>
-              }
-            >
-              {cases.map((c) => (
-                <tr key={c.id} className="hover:bg-stone-50">
-                  <td className={td}>
-                    <Link href={`/bereavements/${c.id}`} className="font-medium text-indigo-800 hover:underline">{c.deceased_name}</Link>
-                  </td>
-                  <td className={td}>{c.relationship}</td>
-                  <td className={td}>{dateLabel(c.date_of_death)}</td>
-                  <td className={td}><CaseStatusBadge status={c.status} /></td>
-                  <td className={`${td} text-right tabular-nums`}>{money(c.total, currency)}</td>
-                </tr>
-              ))}
-            </Table>
-          )}
-        </Card>
-      </div>
+        {/* Related */}
+        <div className="space-y-4 lg:col-span-4">
+          <Card
+            title="Bereavement cases"
+            icon="bereavement"
+            tone="violet"
+            count={cases.length}
+            footer={<Link href={`/bereavements/new?member=${id}`} className="text-indigo-700 hover:underline">Record bereavement</Link>}
+          >
+            {cases.length === 0 ? (
+              <p className="text-sm text-stone-500">No bereavements recorded.</p>
+            ) : (
+              <ul className="divide-y divide-stone-100">
+                {cases.map((c) => (
+                  <li key={c.id} className="py-2.5 first:pt-0 last:pb-0">
+                    <Link href={`/bereavements/${c.id}`} className="font-medium text-indigo-700 hover:underline">{c.deceased_name}</Link>
+                    <dl className="mt-1 grid grid-cols-[6.5rem_1fr] gap-y-0.5 text-sm">
+                      <dt className="text-stone-500">Relationship:</dt><dd>{c.relationship}</dd>
+                      <dt className="text-stone-500">Date of death:</dt><dd>{dateLabel(c.date_of_death)}</dd>
+                      <dt className="text-stone-500">Status:</dt><dd><CaseStatusBadge status={c.status} /></dd>
+                      <dt className="text-stone-500">Total spent:</dt><dd className="tabular-nums">{money(c.total, currency)}</dd>
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
 
-      {member.status !== "deceased" && (
-        <div className="mt-6">
-          <Card title="Member portal">
-            <div className="flex flex-col gap-6 sm:flex-row">
-              <div className="shrink-0 text-center">
-                <div className="h-44 w-44 rounded-lg border border-stone-200 bg-white p-2 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qr }} />
-                {member.member_no && <div className="mt-2 text-sm font-semibold">#{member.member_no}</div>}
+          <Card title="Welfare support received" icon="bereavement" tone="rose">
+            <div className="text-2xl font-semibold tabular-nums">{money(supportTotal, currency)}</div>
+            <div className="mt-1 text-xs text-stone-500">Paid from the fund for this member&apos;s bereavement cases.</div>
+          </Card>
+
+          {member.status !== "deceased" && (
+            <Card title="Member portal" icon="qr" tone="cyan">
+              <div className="flex gap-4">
+                <div className="shrink-0 text-center">
+                  <div className="h-32 w-32 rounded-md border border-stone-200 bg-white p-1.5 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qr }} />
+                  {member.member_no && <div className="mt-1 text-xs font-semibold">#{member.member_no}</div>}
+                </div>
+                <div className="min-w-0 space-y-2 text-sm">
+                  <p className="text-stone-600">The member scans this or opens the link, then enters their PIN.</p>
+                  <a href={portalUrl} target="_blank" className="block break-all text-xs text-indigo-700 hover:underline">{portalUrl}</a>
+                </div>
               </div>
-              <div className="min-w-0 flex-1 space-y-4 text-sm">
-                <p className="text-stone-600">
-                  The member scans this code or taps the link, then enters their PIN to see their balance and pay online.
-                </p>
-                <a href={portalUrl} target="_blank" className="block break-all text-indigo-700 hover:underline">{portalUrl}</a>
+
+              <div className="mt-4 space-y-3 text-sm">
                 {member.setup_code ? (
-                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
+                  <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
                     <div className="text-xs font-semibold uppercase tracking-wide">Setup code</div>
                     <div className="mt-1 font-mono text-2xl font-bold tracking-widest">{member.setup_code}</div>
                     <div className="mt-1 text-xs">The member hasn&apos;t created a PIN yet. Send them the link and this code.</div>
@@ -215,52 +241,33 @@ export default async function MemberPage({
                     {pinLocked ? "Locked after too many wrong PINs. Resetting the PIN unlocks it." : "The member has created their PIN."}
                   </p>
                 )}
-                <div>
-                  <div className="mb-2 flex flex-wrap gap-2">
-                    {share.sms ? (
-                      <a href={share.sms} className={btn}>Send by SMS</a>
-                    ) : (
-                      <span className="self-center text-xs text-stone-500">Add a phone number to send by SMS.</span>
-                    )}
-                    <a href={share.whatsapp} target="_blank" className={btnGhost}>Send by WhatsApp</a>
-                    <CopyButton text={invite} className={btnGhost} />
-                  </div>
-                  <p className="text-xs text-stone-500">
-                    Opens the messaging app on your phone with this message ready to send:
-                  </p>
-                  <p className="mt-1 rounded-lg bg-stone-50 px-3 py-2 text-xs text-stone-700">{invite}</p>
+                <div className="flex flex-wrap gap-2">
+                  {share.sms ? (
+                    <a href={share.sms} className={btn}>Send by SMS</a>
+                  ) : (
+                    <span className="self-center text-xs text-stone-500">Add a phone number to send by SMS.</span>
+                  )}
+                  <a href={share.whatsapp} target="_blank" className={btnGhost}>WhatsApp</a>
+                  <CopyButton text={invite} className={btnGhost} />
                 </div>
-                <div className="flex flex-wrap gap-x-6 gap-y-2">
+                <p className="rounded-md bg-stone-50 px-3 py-2 text-xs text-stone-700">{invite}</p>
+                <div className="flex flex-wrap gap-x-5 gap-y-1">
                   {member.pin_hash && (
                     <form action={resetMemberPin.bind(null, id)}>
                       <ConfirmButton message="Reset this member's PIN? They will need a new setup code to create a new one.">
-                        Reset PIN (forgotten or locked)
+                        Reset PIN
                       </ConfirmButton>
                     </form>
                   )}
                   <form action={reissuePortalQr.bind(null, id)}>
-                    <ConfirmButton message="Issue a new QR code? The old code will stop working.">Issue new QR code (if the card is lost)</ConfirmButton>
+                    <ConfirmButton message="Issue a new QR code? The old code will stop working.">Issue new QR code</ConfirmButton>
                   </form>
                 </div>
               </div>
-            </div>
-          </Card>
+            </Card>
+          )}
         </div>
-      )}
-
-      {(member.phone || member.email || member.address || member.notes) && (
-        <div className="mt-6">
-          <Card title="Contact & notes">
-            <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              {member.phone && <div><dt className="text-stone-500">Phone</dt><dd>{member.phone}</dd></div>}
-              {member.email && <div><dt className="text-stone-500">Email</dt><dd>{member.email}</dd></div>}
-              {member.address && <div><dt className="text-stone-500">Address</dt><dd>{member.address}</dd></div>}
-              {member.gender && <div><dt className="text-stone-500">Gender</dt><dd>{member.gender}</dd></div>}
-              {member.notes && <div className="sm:col-span-2"><dt className="text-stone-500">Notes</dt><dd className="whitespace-pre-wrap">{member.notes}</dd></div>}
-            </dl>
-          </Card>
-        </div>
-      )}
+      </div>
     </>
   );
 }

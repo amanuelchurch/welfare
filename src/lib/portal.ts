@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import QRCode from "qrcode";
 import { sql, type Bereavement, type Member } from "./db";
 import { dateLabel, money } from "./format";
-import { getSettings } from "./settings";
+import { getSettings, welfareName } from "./settings";
 
 // Members sign in to their own portal (/m/<portal token>) with a PIN. Kept apart from admin sessions.
 const COOKIE = "welfare_member";
@@ -78,8 +78,8 @@ export async function inviteMessage(member: Pick<Member, "full_name" | "setup_co
   const { churchName } = await getSettings();
   const first = member.full_name.split(" ")[0];
   return member.setup_code
-    ? `${churchName} welfare: Hi ${first}, here is your member page: ${url} Your setup code is ${member.setup_code}. Open the link and enter the code to create your PIN.`
-    : `${churchName} welfare: Hi ${first}, here is your member page: ${url} Open it and enter your PIN to see your contributions and pay.`;
+    ? `${welfareName(churchName)}: Hi ${first}, here is your member page: ${url} Your setup code is ${member.setup_code}. Open the link and enter the code to create your PIN.`
+    : `${welfareName(churchName)}: Hi ${first}, here is your member page: ${url} Open it and enter your PIN to see your contributions and pay.`;
 }
 
 /** The text an admin sends a member about their bereavement report, for its current status. */
@@ -89,7 +89,7 @@ export async function bereavementMessage(
   url: string,
 ) {
   const { churchName, currency } = await getSettings();
-  const hi = `${churchName} welfare: Hi ${member.full_name.split(" ")[0]},`;
+  const hi = `${welfareName(churchName)}: Hi ${member.full_name.split(" ")[0]},`;
   switch (c.status) {
     case "approved":
       return `${hi} we are sorry for your loss. Your report about ${c.deceased_name} has been approved and the welfare committee will support you. Details: ${url}`;

@@ -20,7 +20,7 @@ export default async function NewBereavementPage({
 
   return (
     <>
-      <PageHeader
+      <PageHeader icon="bereavement" tone="violet" eyebrow="Bereavements"
         title="Record bereavement"
         subtitle="Record the death first; on the next page you add each expense (coffin, transport, food…) with its cost."
       />

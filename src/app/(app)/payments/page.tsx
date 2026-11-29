@@ -44,7 +44,7 @@ export default async function PaymentsPage({
 
   return (
     <>
-      <PageHeader
+      <PageHeader icon="payments" tone="emerald"
         title="Monthly payments"
         subtitle="Who has paid their contribution for each month"
         actions={
@@ -59,7 +59,7 @@ export default async function PaymentsPage({
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Link href={`?month=${addMonths(month, -1)}&show=${show}`} className={btnGhost}>←</Link>
         <form className="flex gap-2">
-          <input type="month" name="month" defaultValue={month} className={`${input} w-auto`} />
+          <input type="month" name="month" defaultValue={month} className={`${input} max-w-[12rem]`} />
           <input type="hidden" name="show" value={show} />
           <button className={btnGhost}>Go</button>
         </form>

@@ -28,10 +28,10 @@ export default async function SettingsPage({
 
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader icon="settings" tone="slate" title="Settings" />
       <Flash error={sp.error} saved={sp.saved} />
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="General">
+        <Card title="General" icon="settings" tone="slate">
           <form action={saveSettings} className="space-y-4">
             <div>
               <label className={label}>Church / association name</label>
@@ -79,7 +79,7 @@ export default async function SettingsPage({
         </Card>
 
         <div className="space-y-6">
-          <Card title="Administrators">
+          <Card title="Administrators" icon="members" tone="indigo">
             <ul className="mb-4 space-y-1 text-sm">
               {admins.map((a) => (
                 <li key={a.username}>
@@ -101,7 +101,7 @@ export default async function SettingsPage({
             </form>
           </Card>
 
-          <Card title="Change your password">
+          <Card title="Change your password" icon="member" tone="slate">
             <form action={changePassword} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
               <div>
                 <label className={label}>Current password</label>
@@ -115,7 +115,7 @@ export default async function SettingsPage({
             </form>
           </Card>
 
-          <Card title="Member sign-up & online payments">
+          <Card title="Member sign-up & online payments" icon="qr" tone="cyan">
             <div className="flex flex-col gap-4 sm:flex-row">
               <div className="h-32 w-32 shrink-0 rounded-lg border border-stone-200 bg-white p-2 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: joinQr }} />
               <div className="min-w-0 space-y-3 text-sm text-stone-600">
@@ -136,7 +136,7 @@ export default async function SettingsPage({
             </div>
           </Card>
 
-          <Card title="Backup">
+          <Card title="Backup" icon="info" tone="sky">
             <p className="text-sm text-stone-600">
               Download your records as spreadsheets (CSV, opens in Excel). All data is also stored in the file{" "}
               <code className="rounded bg-stone-100 px-1">data/welfare.db</code> — copy that file to back everything up.

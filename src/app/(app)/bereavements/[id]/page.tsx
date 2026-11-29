@@ -49,7 +49,7 @@ export default async function BereavementPage({
 
   return (
     <>
-      <PageHeader
+      <PageHeader icon="bereavement" tone="violet" eyebrow="Bereavement case"
         title={`Death of ${c.deceased_name}`}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
@@ -82,7 +82,7 @@ export default async function BereavementPage({
 
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="lg:col-span-3">
-          <Card title="Expenses for this case" actions={<span className="font-semibold tabular-nums">{money(total, currency)}</span>}>
+          <Card title="Expenses for this case" icon="expenses" tone="amber" count={expenses.length} actions={<span className="font-semibold tabular-nums">{money(total, currency)}</span>}>
             {expenses.length === 0 ? (
               <Empty>
                 {c.status === "pending"
@@ -131,7 +131,7 @@ export default async function BereavementPage({
 
         <div className="no-print space-y-6 lg:col-span-2">
           {c.status === "pending" && (
-            <Card title="Waiting for your approval">
+            <Card title="Waiting for your approval" icon="info" tone="amber">
               <p className="mb-4 text-sm text-stone-600">
                 {c.full_name} reported this from their member page. Check the details, then approve or reject it.
               </p>
@@ -147,7 +147,7 @@ export default async function BereavementPage({
           )}
 
           {message && share && (
-            <Card title="Let the member know">
+            <Card title="Let the member know" icon="phone" tone="cyan">
               <div className="mb-2 flex flex-wrap gap-2">
                 {share.sms ? (
                   <a href={share.sms} className={btn}>Send by SMS</a>
@@ -164,10 +164,10 @@ export default async function BereavementPage({
 
           {editable && (
             <>
-              <Card title="Add expense">
+              <Card title="Add expense" icon="plus" tone="amber">
                 <ExpenseForm expenseTypes={expenseTypes} bereavementId={id} back={here} done={here} />
               </Card>
-              <Card title="Record payment to the family">
+              <Card title="Record payment to the family" icon="payments" tone="emerald">
                 <form action={markBereavementPaid.bind(null, id)} className="space-y-3">
                   <p className="text-sm text-stone-600">
                     Total to record: <span className="font-semibold tabular-nums">{money(total, currency)}</span> (the

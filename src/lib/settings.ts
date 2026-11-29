@@ -67,6 +67,11 @@ export const getSettings = cache(async (): Promise<Settings> => {
   };
 });
 
+/** "Grace Chapel" → "Grace Chapel Welfare"; a name that already says welfare is left as it is. */
+export function welfareName(churchName: string) {
+  return /welfare/i.test(churchName) ? churchName : `${churchName} Welfare`;
+}
+
 export async function saveSetting(key: keyof typeof DEFAULTS, value: string) {
   await sql`
     INSERT INTO settings (key, value) VALUES (${key}, ${value})
