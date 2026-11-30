@@ -66,7 +66,7 @@ export async function requirePortalMember(portalToken: string) {
 /** Address the app is reached at, for QR codes and payment return links. */
 export async function baseUrl() {
   const { appUrl } = await getSettings();
-  if (appUrl) return appUrl.replace(/\/+$/, "");
+  if (appUrl) return appUrl.match(/^https?:\/\/[^\s/?#]+/)?.[0] ?? appUrl.replace(/\/+$/, "");
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");

@@ -10,8 +10,9 @@ export async function saveSettings(form: FormData) {
   await requireUser();
   const dues = num(form, "defaultDues");
   if (!(dues >= 0)) redirect("/settings?error=" + encodeURIComponent("Default contribution must be a number."));
-  const appUrl = str(form, "appUrl").replace(/\/+$/, "");
-  if (appUrl && !/^https?:\/\/[^\s/]+/.test(appUrl)) {
+  // Only the site address is kept, so a pasted page link like https://site/login still works.
+  const appUrl = str(form, "appUrl").match(/^https?:\/\/[^\s/?#]+/)?.[0] ?? "";
+  if (str(form, "appUrl") && !appUrl) {
     redirect("/settings?error=" + encodeURIComponent("The member portal address must start with http:// or https://"));
   }
   await saveSetting("churchName", str(form, "churchName") || "Church Welfare");
