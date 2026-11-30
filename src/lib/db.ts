@@ -57,6 +57,37 @@ export type Member = {
   pin_hash: string | null;
   pin_locked_until: Date | null;
   setup_code: string | null;
+  in_welfare: boolean;
+  date_of_birth: string | null;
+  marital_status: string | null;
+  wedding_date: string | null;
+  occupation: string | null;
+  membership_date: string | null;
+  baptism_date: string | null;
+  previous_church: string | null;
+  emergency_name: string | null;
+  emergency_phone: string | null;
+  tags: string[];
+  cell_group_id: number | null;
+  household_id: number | null;
+  family_role: string | null;
+};
+
+export type CellGroup = {
+  id: number;
+  name: string;
+  leader_id: number | null;
+  meeting_day: string | null;
+  meeting_time: string | null;
+  location: string | null;
+  notes: string | null;
+};
+
+export type CellMeeting = {
+  id: number;
+  cell_group_id: number;
+  met_on: string;
+  notes: string | null;
 };
 
 export type Signup = {

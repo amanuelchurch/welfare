@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { deleteMember, updateMember } from "@/app/actions/members";
 import { MemberForm } from "@/components/member-form";
+import { memberFormOptions } from "@/lib/church";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Card, Flash, PageHeader } from "@/components/ui";
 
@@ -19,7 +20,7 @@ export default async function EditMemberPage({
   const { error } = await searchParams;
   const [member] = await sql<Member[]>`SELECT * FROM members WHERE id = ${id}`;
   if (!member) notFound();
-  const { defaultDues } = await getSettings();
+  const [{ defaultDues }, options] = await Promise.all([getSettings(), memberFormOptions()]);
   return (
     <>
       <PageHeader icon="member" tone="indigo" eyebrow="Member" title={`Edit ${member.full_name}`} />
@@ -29,6 +30,7 @@ export default async function EditMemberPage({
           action={updateMember.bind(null, id)}
           member={member}
           defaultDues={defaultDues}
+          {...options}
           cancelHref={`/members/${id}`}
         />
       </Card>

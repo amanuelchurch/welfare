@@ -22,7 +22,9 @@ export async function createBereavement(form: FormData) {
     date_of_death: str(form, "date_of_death"),
     notes: str(form, "notes") || null,
   };
-  if (!(await sql`SELECT 1 FROM members WHERE id = ${b.member_id}`).length) fail("Choose the member.");
+  const [member] = await sql<{ in_welfare: boolean }[]>`SELECT in_welfare FROM members WHERE id = ${b.member_id}`;
+  if (!member) fail("Choose the member.");
+  if (!member.in_welfare) fail("This member isn't in the welfare scheme. Enrol them first on their member page.");
   if (!b.deceased_name) fail("Name of the deceased is required.");
   if (!b.relationship) fail("Relationship to the member is required.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date_of_death)) fail("Date of death is required.");

@@ -7,7 +7,7 @@ export default async function NewPaymentPage({ searchParams }: { searchParams: P
   await requireUser();
   const { error } = await searchParams;
   const members = await sql<{ id: number; full_name: string; member_no: string | null; monthly_dues: number }[]>`
-    SELECT id, full_name, member_no, monthly_dues FROM members WHERE status != 'deceased' ORDER BY lower(full_name)`;
+    SELECT id, full_name, member_no, monthly_dues FROM members WHERE status != 'deceased' AND in_welfare ORDER BY lower(full_name)`;
   return (
     <>
       <PageHeader icon="payments" tone="emerald" eyebrow="Payments"

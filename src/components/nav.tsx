@@ -8,6 +8,7 @@ import { Icon, type IconName } from "./icons";
 const LINKS: { href: string; label: string; icon: IconName }[] = [
   { href: "/", label: "Home", icon: "home" },
   { href: "/members", label: "Members", icon: "members" },
+  { href: "/groups", label: "Cell groups", icon: "groups" },
   { href: "/payments", label: "Payments", icon: "payments" },
   { href: "/bereavements", label: "Bereavement", icon: "bereavement" },
   { href: "/expenses", label: "Expenses", icon: "expenses" },
@@ -18,7 +19,7 @@ const LINKS: { href: string; label: string; icon: IconName }[] = [
 export function Nav({ variant }: { variant: "rail" | "bar" }) {
   const path = usePathname();
   return (
-    <nav className={variant === "rail" ? "flex flex-col gap-1 px-1.5" : "grid grid-cols-6"}>
+    <nav className={variant === "rail" ? "flex flex-col gap-1 px-1.5" : "grid grid-cols-7"}>
       {LINKS.map((l) => {
         const active = l.href === "/" ? path === "/" : path.startsWith(l.href);
         return (

@@ -3,19 +3,30 @@ import { notFound } from "next/navigation";
 import { sql, type Bereavement, type Member, type Payment } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
-import { currentPeriod, dateLabel, money, periodLabel } from "@/lib/format";
+import { currentPeriod, dateLabel, money, periodLabel, yearsSince } from "@/lib/format";
 import { unpaidMonths } from "@/lib/dues";
 import { baseUrl, inviteMessage, isLocked, qrSvg, shareLinks } from "@/lib/portal";
 import { deletePayment } from "@/app/actions/payments";
-import { removeMemberPhoto, reissuePortalQr, resetMemberPin, uploadMemberPhoto } from "@/app/actions/members";
-import { photoUrl } from "@/lib/photos";
+import {
+  addFamilyMember,
+  removeFromFamily,
+  removeMemberPhoto,
+  reissuePortalQr,
+  resetMemberPin,
+  setFamilyRole,
+  uploadMemberPhoto,
+} from "@/app/actions/members";
+import { FAMILY_ROLES } from "@/lib/church";
+import { photoPath, photoUrl } from "@/lib/photos";
 import { PhotoUpload } from "@/components/photo-upload";
 import { ConfirmButton } from "@/components/confirm-button";
 import { PaymentForm } from "@/components/payment-form";
 import { MonthGrid } from "@/components/month-grid";
 import { CopyButton } from "@/components/copy-button";
 import { Icon } from "@/components/icons";
-import { Avatar, btn, btnGhost, Card, CaseStatusBadge, Field, Flash, PageHeader, Section, StatusBadge } from "@/components/ui";
+import { Avatar, btn, btnGhost, Card, CaseStatusBadge, Field, Flash, input, PageHeader, Section, StatusBadge } from "@/components/ui";
+
+type Relative = Pick<Member, "id" | "full_name" | "family_role" | "date_of_birth" | "portal_token"> & { photo_v: number | null };
 
 export default async function MemberPage({
   params,
@@ -37,6 +48,19 @@ export default async function MemberPage({
     getSettings(),
   ]);
   if (!member) notFound();
+  const [[group], family, others] = await Promise.all([
+    sql<{ id: number; name: string; meeting_day: string | null }[]>`
+      SELECT id, name, meeting_day FROM cell_groups WHERE id = ${member.cell_group_id ?? 0}`,
+    sql<Relative[]>`
+      SELECT m.id, m.full_name, m.family_role, m.date_of_birth, m.portal_token,
+        (SELECT extract(epoch FROM updated_at)::int FROM member_photos ph WHERE ph.member_id = m.id) AS photo_v
+      FROM members m WHERE m.household_id = ${member.household_id ?? 0} AND m.id != ${id}
+      ORDER BY array_position(${FAMILY_ROLES}::text[], m.family_role), m.date_of_birth NULLS LAST, lower(m.full_name)`,
+    sql<{ id: number; full_name: string; member_no: string | null }[]>`
+      SELECT id, full_name, member_no FROM members
+      WHERE id != ${id} AND household_id IS DISTINCT FROM ${member.household_id ?? -1}
+      ORDER BY lower(full_name)`,
+  ]);
   const now = currentPeriod();
   const year = Number(sp.year) || Number(now.slice(0, 4));
 
@@ -60,6 +84,12 @@ export default async function MemberPage({
   const highlights = [
     { label: "Status", value: <StatusBadge status={member.status} /> },
     { label: "Member no.", value: member.member_no ?? "—" },
+    {
+      label: "Home cell",
+      value: group ? <Link href={`/groups/${group.id}`} className="text-indigo-700 hover:underline">{group.name}</Link> : "—",
+    },
+  ];
+  const welfareHighlights = [
     { label: "Monthly", value: money(member.monthly_dues, currency) },
     { label: "Total contributed", value: money(totalPaid, currency) },
     {
@@ -74,6 +104,8 @@ export default async function MemberPage({
       ),
     },
   ];
+  if (member.in_welfare) highlights.push(...welfareHighlights);
+  else highlights.push({ label: "Welfare scheme", value: <span className="text-stone-500">Not a member</span> });
 
   return (
     <>
@@ -83,12 +115,12 @@ export default async function MemberPage({
         media={<Avatar name={member.full_name} src={photo} size="md" />}
         actions={
           <>
-            <Link href={`/bereavements/new?member=${id}`} className={btnGhost}>Record bereavement</Link>
+            {member.in_welfare && <Link href={`/bereavements/new?member=${id}`} className={btnGhost}>Record bereavement</Link>}
             <Link href={edit} className={btnGhost}>Edit</Link>
           </>
         }
       />
-      <dl className="-mt-2 mb-4 grid grid-cols-2 gap-x-6 gap-y-3 rounded-lg border border-stone-200 bg-white px-5 py-3 shadow-sm sm:grid-cols-3 lg:grid-cols-5">
+      <dl className="-mt-2 mb-4 grid grid-cols-2 gap-x-6 gap-y-3 rounded-lg border border-stone-200 bg-white px-5 py-3 shadow-sm sm:grid-cols-3 lg:grid-cols-6">
         {highlights.map((h) => (
           <div key={h.label}>
             <dt className="text-xs text-stone-500">{h.label}</dt>
@@ -121,9 +153,48 @@ export default async function MemberPage({
               <Field label="Full name" editHref={edit}>{member.full_name}</Field>
               <Field label="Member number" editHref={edit}>{member.member_no}</Field>
               <Field label="Gender" editHref={edit}>{member.gender}</Field>
-              <Field label="Date joined" editHref={edit}>{dateLabel(member.join_date)}</Field>
-              <Field label="Monthly contribution" editHref={edit}>{money(member.monthly_dues, currency)}</Field>
+              <Field label="Date of birth" editHref={edit}>
+                {member.date_of_birth && (
+                  <>
+                    {dateLabel(member.date_of_birth)}
+                    {member.status !== "deceased" && <span className="text-stone-500"> · age {yearsSince(member.date_of_birth)}</span>}
+                  </>
+                )}
+              </Field>
+              <Field label="Marital status" editHref={edit}>{member.marital_status}</Field>
+              {member.wedding_date && <Field label="Wedding date" editHref={edit}>{dateLabel(member.wedding_date)}</Field>}
+              <Field label="Occupation" editHref={edit}>{member.occupation}</Field>
               <Field label="Status" editHref={edit}><span className="capitalize">{member.status}</span></Field>
+            </Section>
+            <Section title="Church">
+              <Field label="Home cell group" editHref={edit}>
+                {group && (
+                  <Link href={`/groups/${group.id}`} className="text-indigo-700 hover:underline">
+                    {group.name}{group.meeting_day && <span className="text-stone-500"> · {group.meeting_day}s</span>}
+                  </Link>
+                )}
+              </Field>
+              <Field label="Ministries and tags" editHref={edit}>
+                {member.tags.length > 0 && (
+                  <span className="flex flex-wrap gap-1">
+                    {member.tags.map((t) => (
+                      <Link key={t} href={`/members?status=all&tag=${encodeURIComponent(t)}`} className="rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800 ring-1 ring-sky-200 hover:bg-sky-100">
+                        {t}
+                      </Link>
+                    ))}
+                  </span>
+                )}
+              </Field>
+              <Field label="Church membership date" editHref={edit}>{member.membership_date && dateLabel(member.membership_date)}</Field>
+              <Field label="Baptism date" editHref={edit}>{member.baptism_date && dateLabel(member.baptism_date)}</Field>
+              {member.previous_church && <Field label="Previous church" editHref={edit}>{member.previous_church}</Field>}
+            </Section>
+            <Section title="Welfare">
+              <Field label="Welfare scheme" editHref={edit}>{member.in_welfare ? "Member" : "Not a member"}</Field>
+              <Field label="Date joined" editHref={edit}>{dateLabel(member.join_date)}</Field>
+              {member.in_welfare && (
+                <Field label="Monthly contribution" editHref={edit}>{money(member.monthly_dues, currency)}</Field>
+              )}
             </Section>
             <Section title="Get in Touch">
               <Field label="Phone" editHref={edit}>
@@ -133,9 +204,18 @@ export default async function MemberPage({
                 {member.email && <a href={`mailto:${member.email}`} className="text-indigo-700 hover:underline">{member.email}</a>}
               </Field>
               <Field label="Address" editHref={edit}>{member.address}</Field>
+              <Field label="Emergency contact" editHref={edit}>
+                {member.emergency_name}
+                {member.emergency_phone && (
+                  <>
+                    {member.emergency_name && " · "}
+                    <a href={`tel:${member.emergency_phone}`} className="text-indigo-700 hover:underline">{member.emergency_phone}</a>
+                  </>
+                )}
+              </Field>
             </Section>
             <Section title="Notes" open={!!member.notes}>
-              <Field label="Next of kin, family, other notes" editHref={edit}>
+              <Field label="Notes" editHref={edit}>
                 {member.notes && <span className="whitespace-pre-wrap">{member.notes}</span>}
               </Field>
             </Section>
@@ -144,6 +224,17 @@ export default async function MemberPage({
 
         {/* Activity */}
         <div className="space-y-4 lg:col-span-5">
+          {!member.in_welfare && (
+            <Card title="Welfare scheme" icon="payments" tone="slate">
+              <p className="text-sm text-stone-600">
+                {member.full_name} is on the church register but not in the welfare scheme, so no contributions are expected
+                and bereavement support isn&apos;t recorded for them.
+              </p>
+              <Link href={edit} className={`${btnGhost} mt-3`}>Enrol in the welfare scheme</Link>
+            </Card>
+          )}
+
+          {member.in_welfare && (
           <Card title="Record a payment" icon="payments" tone="emerald">
             {member.status === "deceased" ? (
               <p className="text-sm text-stone-500">This member is marked as deceased.</p>
@@ -151,7 +242,9 @@ export default async function MemberPage({
               <PaymentForm member={member} back={back} done={back} />
             )}
           </Card>
+          )}
 
+          {member.in_welfare && (
           <Card
             title={`Payments in ${year}`}
             icon="calendar"
@@ -165,7 +258,9 @@ export default async function MemberPage({
           >
             <MonthGrid member={member} byPeriod={byPeriod} year={year} className="grid grid-cols-4 gap-2 sm:grid-cols-6" />
           </Card>
+          )}
 
+          {(member.in_welfare || payments.length > 0) && (
           <Card title="Payment history" icon="payments" tone="emerald" count={payments.length}>
             {payments.length === 0 ? (
               <p className="py-4 text-center text-sm text-stone-500">No payments recorded yet.</p>
@@ -199,10 +294,71 @@ export default async function MemberPage({
               </ol>
             )}
           </Card>
+          )}
         </div>
 
         {/* Related */}
         <div className="space-y-4 lg:col-span-4">
+          <div id="family" className="scroll-mt-20">
+            <Card title="Family" icon="members" tone="amber" count={family.length + (member.household_id ? 1 : 0) || undefined}>
+              {family.length > 0 && (
+                <ul className="-mt-1 mb-4 divide-y divide-stone-100">
+                  {[
+                    { ...member, me: true, src: photo },
+                    ...family.map((f) => ({ ...f, me: false, src: f.photo_v ? photoPath(f.portal_token, f.photo_v) : null })),
+                  ].map((f) => (
+                    <li key={f.id} className="flex items-center gap-3 py-2">
+                      <Avatar name={f.full_name} src={f.src} size="sm" />
+                      <div className="min-w-0 flex-1">
+                        {f.me ? (
+                          <span className="text-sm font-medium">{f.full_name} <span className="font-normal text-stone-500">(this member)</span></span>
+                        ) : (
+                          <Link href={`/members/${f.id}`} className="text-sm font-medium text-indigo-700 hover:underline">{f.full_name}</Link>
+                        )}
+                        {f.date_of_birth && <div className="text-xs text-stone-500">Age {yearsSince(f.date_of_birth)}</div>}
+                      </div>
+                      <form action={setFamilyRole.bind(null, id, f.id)} className="flex items-center gap-1">
+                        <select name="family_role" defaultValue={f.family_role ?? ""} aria-label={`Role of ${f.full_name}`} className="rounded border border-stone-300 bg-white px-1.5 py-1 text-xs">
+                          <option value="" disabled>Role…</option>
+                          {FAMILY_ROLES.map((r) => <option key={r}>{r}</option>)}
+                        </select>
+                        <button className="text-xs text-indigo-700 hover:underline">Set</button>
+                      </form>
+                      <form action={removeFromFamily.bind(null, id, f.id)}>
+                        <ConfirmButton message={`Remove ${f.full_name} from this family?`}>
+                          <span aria-label={`Remove ${f.full_name} from the family`}><Icon name="close" className="h-4 w-4" /></span>
+                        </ConfirmButton>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {family.length === 0 && (
+                <p className="mb-3 text-sm text-stone-500">Link the spouse, children and other relatives who are also on the register.</p>
+              )}
+              {others.length > 0 ? (
+                <form action={addFamilyMember.bind(null, id)} className="flex flex-wrap items-end gap-2">
+                  <select name="member_id" required defaultValue="" aria-label="Family member" className={`${input} min-w-0 flex-1 py-1.5`}>
+                    <option value="" disabled>Add a family member…</option>
+                    {others.map((o) => (
+                      <option key={o.id} value={o.id}>{o.full_name}{o.member_no ? ` (${o.member_no})` : ""}</option>
+                    ))}
+                  </select>
+                  <select name="family_role" required defaultValue="" aria-label="Their role" className={`${input} w-32 py-1.5`}>
+                    <option value="" disabled>As…</option>
+                    {FAMILY_ROLES.map((r) => <option key={r}>{r}</option>)}
+                  </select>
+                  <button className={btnGhost}>Add</button>
+                </form>
+              ) : (
+                <p className="text-xs text-stone-500">
+                  Register the relative as a member first (untick &ldquo;welfare scheme&rdquo; if they aren&apos;t in it).
+                </p>
+              )}
+            </Card>
+          </div>
+
+          {(member.in_welfare || cases.length > 0) && (
           <Card
             title="Bereavement cases"
             icon="bereavement"
@@ -229,10 +385,14 @@ export default async function MemberPage({
             )}
           </Card>
 
+          )}
+
+          {(member.in_welfare || supportTotal > 0) && (
           <Card title="Welfare support received" icon="bereavement" tone="rose">
             <div className="text-2xl font-semibold tabular-nums">{money(supportTotal, currency)}</div>
             <div className="mt-1 text-xs text-stone-500">Paid from the fund for this member&apos;s bereavement cases.</div>
           </Card>
+          )}
 
           {member.status !== "deceased" && (
             <Card title="Member portal" icon="qr" tone="cyan">

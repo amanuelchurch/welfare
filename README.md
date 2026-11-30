@@ -2,13 +2,21 @@
 
 A small web app for a church welfare group:
 
-- **Members** – register members with contact details, join date and monthly contribution.
+- **Members (church register)** – contact details, date of birth, marital status and wedding date,
+  occupation, emergency contact, church membership and baptism dates, ministries/tags, and whether
+  the person is in the **welfare scheme**. Church members outside the scheme are kept on the register
+  but owe no contributions and can't open bereavement cases.
+- **Families** – link spouses, children and other relatives on a member's page (each with a role).
+- **Home cell groups** – groups with a leader, meeting day, time and place; add or move members,
+  take attendance at each meeting, see each member's recent attendance, email the group or copy
+  its phone numbers, and find active members who aren't in a group yet.
 - **Monthly payments** – record contributions (one or several months at once), see a 12‑month
   paid/unpaid grid per member, outstanding balances, and a monthly report of who has / hasn't paid.
 - **Bereavements** – when a member loses a loved one, open a case (deceased, relationship, date)
   and add each expense (coffin, transport, food…) with its cost. Total per case is calculated.
 - **Expenses** – every expense from the fund, filterable by date and type, with totals by type.
-- **Dashboard** – members, this month's collection, who hasn't paid, and the fund balance.
+- **Dashboard** – members, this month's collection, who hasn't paid, the fund balance, birthdays and
+  wedding anniversaries in the next 30 days, and cell group coverage.
 - **Settings** – church name, currency, default contribution, expense types, relationships,
   admin accounts, password change, CSV export (opens in Excel).
 
@@ -45,7 +53,8 @@ Members can be registered two ways:
   and appear under Members → **Sign-ups waiting** until an admin approves them.
 
 Scanning the QR opens `/m/<code>`. After entering their PIN, the member sees their balance, a
-12-month paid/unpaid grid and their payment history, and can pay online. Five wrong PINs (or setup
+12-month paid/unpaid grid and their payment history, and can pay online. They also see their cell
+group (with the leader's number) and family, and can update their own contact details. Five wrong PINs (or setup
 codes) lock the portal for 15 minutes. **Reset PIN** clears a forgotten PIN and gives a new setup code
 to send; **Issue new QR code** replaces a lost card.
 

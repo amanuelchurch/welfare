@@ -15,7 +15,7 @@ export default async function NewBereavementPage({
   const sp = await searchParams;
   const { relationships } = await getSettings();
   const members = await sql<{ id: number; full_name: string; member_no: string | null }[]>`
-    SELECT id, full_name, member_no FROM members ORDER BY lower(full_name)`;
+    SELECT id, full_name, member_no FROM members WHERE in_welfare ORDER BY lower(full_name)`;
   const back = sp.member ? `/bereavements/new?member=${sp.member}` : "/bereavements/new";
 
   return (
@@ -27,7 +27,7 @@ export default async function NewBereavementPage({
       <Flash error={sp.error} />
       <Card>
         {members.length === 0 ? (
-          <Empty href="/members/new" cta="Register member">Register a member first.</Empty>
+          <Empty href="/members/new" cta="Register member">Register a member of the welfare scheme first.</Empty>
         ) : (
           <form action={createBereavement} className="grid gap-4 sm:grid-cols-2">
             <input type="hidden" name="back" value={back} />

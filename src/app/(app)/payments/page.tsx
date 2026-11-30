@@ -18,12 +18,12 @@ export default async function PaymentsPage({
   const show = sp.show ?? "all";
   const { currency } = await getSettings();
 
-  // Everyone who is active and had joined by that month, plus anyone else who paid for it.
+  // Everyone in the welfare scheme who is active and had joined by that month, plus anyone else who paid for it.
   const rows = await sql<Row[]>`
     SELECT m.id, m.full_name, m.member_no, m.phone, m.monthly_dues,
       COALESCE((SELECT SUM(amount) FROM payments p WHERE p.member_id = m.id AND p.period = ${month}), 0) AS paid
     FROM members m
-    WHERE (m.status = 'active' AND substr(m.join_date, 1, 7) <= ${month})
+    WHERE (m.status = 'active' AND m.in_welfare AND substr(m.join_date, 1, 7) <= ${month})
        OR EXISTS (SELECT 1 FROM payments p WHERE p.member_id = m.id AND p.period = ${month})
     ORDER BY lower(m.full_name)`;
 

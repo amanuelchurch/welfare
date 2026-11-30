@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/auth";
 import { getSettings, welfareName } from "@/lib/settings";
-import { addMonths, currentPeriod, periodLabel, str } from "@/lib/format";
+import { addMonths, currentPeriod, optDate, periodLabel, str } from "@/lib/format";
 import { paidByPeriod, unpaidMonths } from "@/lib/dues";
 import {
   baseUrl,
@@ -145,6 +145,7 @@ export async function submitSignup(form: FormData) {
 export async function reportBereavement(token: string, form: FormData) {
   const member = await requirePortalMember(token);
   const back = `/m/${token}`;
+  if (!member.in_welfare) fail(back, "Bereavement support is for members of the welfare scheme.");
   const report = {
     member_id: member.id,
     deceased_name: str(form, "deceased_name"),
@@ -174,4 +175,21 @@ export async function removeMyPhoto(token: string) {
   const member = await requirePortalMember(token);
   await deletePhoto(member.id);
   redirect(`/m/${token}?saved=${encodeURIComponent("Your photo was removed.")}`);
+}
+
+/** Members keep their own contact details up to date from the portal. */
+export async function updateMyDetails(token: string, form: FormData) {
+  const member = await requirePortalMember(token);
+  const details = {
+    phone: str(form, "phone") || null,
+    email: str(form, "email") || null,
+    address: str(form, "address") || null,
+    occupation: str(form, "occupation") || null,
+    date_of_birth: optDate(form, "date_of_birth"),
+    emergency_name: str(form, "emergency_name") || null,
+    emergency_phone: str(form, "emergency_phone") || null,
+  };
+  await sql`UPDATE members SET ${sql(details)} WHERE id = ${member.id}`;
+  revalidatePath("/members");
+  redirect(`/m/${token}?saved=${encodeURIComponent("Your details were saved. Thank you!")}#details`);
 }

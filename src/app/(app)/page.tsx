@@ -2,7 +2,7 @@ import Link from "next/link";
 import { sql } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
-import { currentPeriod, dateLabel, money, periodLabel } from "@/lib/format";
+import { currentPeriod, dateLabel, daysUntilNext, money, MONTHS, periodLabel, yearsSince } from "@/lib/format";
 import { btn, btnGhost, Card, Empty, PageHeader, Stat, Table, td, th } from "@/components/ui";
 
 export default async function Dashboard() {
@@ -10,7 +10,7 @@ export default async function Dashboard() {
   const { currency } = await getSettings();
   const period = currentPeriod();
 
-  const [[totals], members, recentPayments, recentExpenses, [{ n: pendingReports }]] = await Promise.all([
+  const [[totals], members, recentPayments, recentExpenses, [{ n: pendingReports }], [church], dated] = await Promise.all([
     sql<{ expected: number; collected: number; unpaid: number; income: number; spent: number; spent_this_month: number }[]>`
       SELECT
         (SELECT COALESCE(SUM(monthly_dues), 0) FROM members
@@ -31,7 +31,25 @@ export default async function Dashboard() {
       SELECT e.id, e.expense_type, e.amount, e.spent_on, m.full_name
       FROM expenses e LEFT JOIN members m ON m.id = e.member_id ORDER BY e.spent_on DESC, e.id DESC LIMIT 6`,
     sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM bereavements WHERE status = 'pending'`,
+    sql<{ welfare: number; groups: number; no_group: number }[]>`
+      SELECT
+        (SELECT COUNT(*)::int FROM members WHERE status = 'active' AND in_welfare) AS welfare,
+        (SELECT COUNT(*)::int FROM cell_groups) AS groups,
+        (SELECT COUNT(*)::int FROM members WHERE status = 'active' AND cell_group_id IS NULL) AS no_group`,
+    sql<{ id: number; full_name: string; date_of_birth: string | null; wedding_date: string | null }[]>`
+      SELECT id, full_name, date_of_birth, wedding_date FROM members
+      WHERE status = 'active' AND (date_of_birth IS NOT NULL OR wedding_date IS NOT NULL)`,
   ]);
+  // Birthdays and wedding anniversaries in the next 30 days, soonest first.
+  const upcoming = dated
+    .flatMap((m) => [
+      m.date_of_birth && { ...m, kind: "Birthday", date: m.date_of_birth },
+      m.wedding_date && { ...m, kind: "Anniversary", date: m.wedding_date },
+    ])
+    .filter((e) => !!e)
+    .map((e) => ({ ...e, days: daysUntilNext(e.date) }))
+    .filter((e) => e.days <= 30)
+    .sort((a, b) => a.days - b.days || a.full_name.localeCompare(b.full_name));
   const count = (s: string) => members.find((m) => m.status === s)?.n ?? 0;
   const { expected, collected, unpaid, income, spent, spent_this_month: spentThisMonth } = totals;
 
@@ -62,7 +80,11 @@ export default async function Dashboard() {
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Active members" value={String(count("active"))} hint={`${count("inactive")} inactive · ${count("deceased")} deceased`} />
+        <Stat
+          label="Active members"
+          value={String(count("active"))}
+          hint={`${church.welfare} in the welfare scheme · ${count("inactive")} inactive · ${count("deceased")} deceased`}
+        />
         <Stat
           label={`Collected · ${periodLabel(period)}`}
           value={money(collected, currency)}
@@ -83,6 +105,59 @@ export default async function Dashboard() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <Card title="Birthdays & anniversaries" icon="cake" tone="rose" count={upcoming.length}>
+          <p className="-mt-2 mb-3 text-xs text-stone-500">Active members, next 30 days</p>
+          {upcoming.length === 0 ? (
+            <p className="text-sm text-stone-500">
+              None coming up. Add dates of birth and wedding dates on member records to see them here.
+            </p>
+          ) : (
+            <ul className="divide-y divide-stone-100">
+              {upcoming.slice(0, 10).map((e) => {
+                const [, mm, dd] = e.date.split("-").map(Number);
+                const turning = yearsSince(e.date) + (e.days === 0 ? 0 : 1);
+                return (
+                  <li key={`${e.id}-${e.kind}`} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    <div>
+                      <Link href={`/members/${e.id}`} className="font-medium text-indigo-700 hover:underline">{e.full_name}</Link>
+                      <div className="text-xs text-stone-500">
+                        {e.kind === "Birthday" ? `Turns ${turning}` : `${turning} years married`} · {dd} {MONTHS[mm - 1]}
+                      </div>
+                    </div>
+                    <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ${
+                      e.days === 0 ? "bg-rose-50 text-rose-700 ring-rose-200" : "bg-stone-50 text-stone-600 ring-stone-200"
+                    }`}>
+                      {e.kind === "Birthday" ? "🎂" : "💍"} {e.days === 0 ? "Today" : e.days === 1 ? "Tomorrow" : `in ${e.days} days`}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+        <Card
+          title="Home cell groups"
+          icon="groups"
+          tone="amber"
+          count={church.groups}
+          actions={<Link href="/groups" className="text-sm text-indigo-700 hover:underline">All</Link>}
+        >
+          {church.groups === 0 ? (
+            <Empty href="/groups/new" cta="Create a cell group">No cell groups yet.</Empty>
+          ) : (
+            <div className="space-y-3 text-sm">
+              <p>
+                <span className="text-2xl font-semibold tabular-nums">{count("active") - church.no_group}</span>{" "}
+                <span className="text-stone-600">of {count("active")} active members are in a cell group.</span>
+              </p>
+              {church.no_group > 0 && (
+                <Link href="/members?cell=none" className="inline-block text-indigo-700 hover:underline">
+                  {church.no_group} not in a group yet → assign them
+                </Link>
+              )}
+            </div>
+          )}
+        </Card>
         <Card title="Recent payments" icon="payments" tone="emerald" actions={<Link href="/payments" className="text-sm text-indigo-700 hover:underline">All</Link>}>
           {recentPayments.length === 0 ? (
             <Empty href="/payments/new" cta="Record payment">No payments yet.</Empty>

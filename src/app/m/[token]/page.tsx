@@ -12,6 +12,7 @@ import {
   reportBereavement,
   startCheckout,
   unlockPortal,
+  updateMyDetails,
   uploadMyPhoto,
 } from "@/app/actions/portal";
 import { photoUrl } from "@/lib/photos";
@@ -102,10 +103,16 @@ export default async function PortalPage({
 
   const now = currentPeriod();
   const year = Number(now.slice(0, 4));
-  const [payments, cases, photo] = await Promise.all([
+  const [payments, cases, photo, [group], family] = await Promise.all([
     sql<Payment[]>`SELECT * FROM payments WHERE member_id = ${member.id} ORDER BY period DESC, id DESC`,
     sql<Bereavement[]>`SELECT * FROM bereavements WHERE member_id = ${member.id} ORDER BY created_at DESC`,
     photoUrl(member),
+    sql<{ name: string; meeting_day: string | null; meeting_time: string | null; location: string | null; leader: string | null; leader_phone: string | null }[]>`
+      SELECT g.name, g.meeting_day, g.meeting_time, g.location, l.full_name AS leader, l.phone AS leader_phone
+      FROM cell_groups g LEFT JOIN members l ON l.id = g.leader_id WHERE g.id = ${member.cell_group_id ?? 0}`,
+    sql<{ full_name: string; family_role: string | null }[]>`
+      SELECT full_name, family_role FROM members
+      WHERE household_id = ${member.household_id ?? 0} AND id != ${member.id} ORDER BY lower(full_name)`,
   ]);
   const byPeriod = new Map<string, number>();
   for (const p of payments) byPeriod.set(p.period, (byPeriod.get(p.period) ?? 0) + p.amount);
@@ -142,8 +149,9 @@ export default async function PortalPage({
             <div className="text-xs font-semibold uppercase tracking-widest text-indigo-600">{churchName}</div>
             <h1 className="mt-1 text-2xl font-bold tracking-tight">{member.full_name}</h1>
             <p className="mt-1 text-sm text-stone-500">
-              {member.member_no && <>Member #{member.member_no} · </>}
-              {money(member.monthly_dues, currency)} / month
+              {member.member_no && <>Member #{member.member_no}</>}
+              {member.member_no && member.in_welfare && " · "}
+              {member.in_welfare && <>{money(member.monthly_dues, currency)} / month</>}
             </p>
           </div>
         </div>
@@ -153,6 +161,8 @@ export default async function PortalPage({
       </div>
       <Flash error={sp.error} saved={sp.saved} />
 
+      {member.in_welfare && (
+      <>
       <div className="grid gap-4 sm:grid-cols-2">
         <Stat
           label="Outstanding"
@@ -246,7 +256,91 @@ export default async function PortalPage({
           </form>
         </Card>
       </div>
+      </>
+      )}
 
+      <div className="mt-6 scroll-mt-4" id="details">
+        <Card title="My church details">
+          <dl className="mb-5 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-stone-500">Home cell group</dt>
+              <dd className="mt-0.5">
+                {group ? (
+                  <>
+                    <span className="font-medium">{group.name}</span>
+                    {(group.meeting_day || group.location) && (
+                      <div className="text-stone-600">
+                        {[group.meeting_day && `${group.meeting_day}s${group.meeting_time ? ` at ${group.meeting_time}` : ""}`, group.location]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
+                    )}
+                    {group.leader && (
+                      <div className="text-stone-600">
+                        Leader: {group.leader}
+                        {group.leader_phone && <> · <a href={`tel:${group.leader_phone}`} className="text-indigo-700 hover:underline">{group.leader_phone}</a></>}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-stone-500">Not in a cell group yet. Ask the church office to join one.</span>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-stone-500">Family</dt>
+              <dd className="mt-0.5">
+                {family.length === 0 ? (
+                  <span className="text-stone-500">No family members linked.</span>
+                ) : (
+                  family.map((f) => (
+                    <div key={f.full_name}>
+                      {f.full_name}
+                      {f.family_role && <span className="text-stone-500"> ({f.family_role})</span>}
+                    </div>
+                  ))
+                )}
+              </dd>
+            </div>
+          </dl>
+          <form action={updateMyDetails.bind(null, token)} className="grid gap-3 border-t border-stone-100 pt-4 sm:grid-cols-2">
+            <p className="text-sm text-stone-600 sm:col-span-2">Keep your contact details up to date so the church can reach you.</p>
+            <div>
+              <label className={label}>Phone</label>
+              <input name="phone" type="tel" defaultValue={member.phone ?? ""} className={input} />
+            </div>
+            <div>
+              <label className={label}>Email</label>
+              <input name="email" type="email" defaultValue={member.email ?? ""} className={input} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={label}>Address</label>
+              <input name="address" defaultValue={member.address ?? ""} className={input} />
+            </div>
+            <div>
+              <label className={label}>Date of birth</label>
+              <input name="date_of_birth" type="date" max={today()} defaultValue={member.date_of_birth ?? ""} className={input} />
+            </div>
+            <div>
+              <label className={label}>Occupation</label>
+              <input name="occupation" defaultValue={member.occupation ?? ""} className={input} />
+            </div>
+            <div>
+              <label className={label}>Emergency contact</label>
+              <input name="emergency_name" defaultValue={member.emergency_name ?? ""} className={input} placeholder="Name and relationship" />
+            </div>
+            <div>
+              <label className={label}>Emergency contact phone</label>
+              <input name="emergency_phone" type="tel" defaultValue={member.emergency_phone ?? ""} className={input} />
+            </div>
+            <div className="sm:col-span-2">
+              <button className={btn}>Save my details</button>
+            </div>
+          </form>
+        </Card>
+      </div>
+
+      {(member.in_welfare || payments.length > 0) && (
       <div className="mt-6">
         <Card title="Payment history">
           {payments.length === 0 ? (
@@ -275,6 +369,7 @@ export default async function PortalPage({
           )}
         </Card>
       </div>
+      )}
     </main>
   );
 }
