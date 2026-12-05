@@ -1,16 +1,23 @@
 import Link from "next/link";
+import { after } from "next/server";
 import { sql } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
-import { currentPeriod, dateLabel, daysUntilNext, money, MONTHS, periodLabel, yearsSince } from "@/lib/format";
+import { addDays, currentPeriod, dateLabel, daysUntilNext, money, MONTHS, periodLabel, shortDate, today, yearsSince } from "@/lib/format";
+import { runMessaging } from "@/lib/messaging";
 import { btn, btnGhost, Card, Empty, PageHeader, Stat, Table, td, th } from "@/components/ui";
 
 export default async function Dashboard() {
   await requireUser();
+  // Opening the dashboard also sends the day's follow-ups and any scheduled messages that are due,
+  // so they go out even without the cron job.
+  after(runMessaging);
   const { currency } = await getSettings();
   const period = currentPeriod();
+  const now = today();
+  const week = addDays(now, 7);
 
-  const [[totals], members, recentPayments, recentExpenses, [{ n: pendingReports }], [church], dated] = await Promise.all([
+  const [[totals], members, recentPayments, recentExpenses, [{ n: pendingReports }], [church], dated, [pending], comingUp, [serving]] = await Promise.all([
     sql<{ expected: number; collected: number; unpaid: number; income: number; spent: number; spent_this_month: number }[]>`
       SELECT
         (SELECT COALESCE(SUM(monthly_dues), 0) FROM members
@@ -39,6 +46,19 @@ export default async function Dashboard() {
     sql<{ id: number; full_name: string; date_of_birth: string | null; wedding_date: string | null }[]>`
       SELECT id, full_name, date_of_birth, wedding_date FROM members
       WHERE status = 'active' AND (date_of_birth IS NOT NULL OR wedding_date IS NOT NULL)`,
+    sql<{ signups: number; enrolments: number; by_hand: number }[]>`
+      SELECT (SELECT COUNT(*)::int FROM signups) AS signups,
+        (SELECT COUNT(*)::int FROM members WHERE welfare_requested_at IS NOT NULL AND NOT in_welfare) AS enrolments,
+        (SELECT COUNT(*)::int FROM messages WHERE status = 'manual') AS by_hand`,
+    sql<{ id: number; title: string; starts_on: string; start_time: string | null; registered: number }[]>`
+      SELECT e.id, e.title, e.starts_on, e.start_time,
+        COALESCE((SELECT SUM(people) FROM event_registrations r WHERE r.event_id = e.id), 0)::int AS registered
+      FROM events e WHERE e.ends_on >= ${now} AND e.starts_on <= ${addDays(now, 30)}
+      ORDER BY e.starts_on, e.start_time NULLS FIRST LIMIT 6`,
+    sql<{ week: number; unmarked: number }[]>`
+      SELECT COUNT(*) FILTER (WHERE serves_on BETWEEN ${now} AND ${week})::int AS week,
+        COUNT(*) FILTER (WHERE serves_on < ${now} AND status = 'scheduled')::int AS unmarked
+      FROM volunteer_shifts WHERE serves_on >= ${addDays(now, -60)}`,
   ]);
   // Birthdays and wedding anniversaries in the next 30 days, soonest first.
   const upcoming = dated
@@ -76,6 +96,37 @@ export default async function Dashboard() {
             {pendingReports} bereavement report{pendingReports > 1 ? "s" : ""} from members waiting for approval
           </span>{" "}
           → review
+        </Link>
+      )}
+
+      {pending.signups + pending.enrolments > 0 && (
+        <Link
+          href="/members/signups"
+          className="mb-5 block rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 hover:bg-emerald-100"
+        >
+          <span className="font-semibold">
+            {[
+              pending.signups > 0 && `${pending.signups} new sign-up${pending.signups > 1 ? "s" : ""}`,
+              pending.enrolments > 0 &&
+                `${pending.enrolments} request${pending.enrolments > 1 ? "s" : ""} to join the welfare scheme`,
+            ]
+              .filter(Boolean)
+              .join(" and ")}{" "}
+            waiting for approval
+          </span>{" "}
+          → review
+        </Link>
+      )}
+
+      {pending.by_hand > 0 && (
+        <Link
+          href="/messages?show=manual"
+          className="mb-5 block rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100"
+        >
+          <span className="font-semibold">
+            {pending.by_hand} message{pending.by_hand > 1 ? "s are" : " is"} waiting to be sent from your phone or email
+          </span>{" "}
+          → send
         </Link>
       )}
 
@@ -156,6 +207,36 @@ export default async function Dashboard() {
                 </Link>
               )}
             </div>
+          )}
+        </Card>
+        <Card
+          title="Coming up"
+          icon="event"
+          tone="cyan"
+          actions={<Link href="/events" className="text-sm text-indigo-700 hover:underline">Calendar</Link>}
+          footer={
+            <Link href="/volunteers" className="text-indigo-700 hover:underline">
+              {serving.week} volunteer {serving.week === 1 ? "slot" : "slots"} on the rota this week
+              {serving.unmarked > 0 && ` · ${serving.unmarked} past ${serving.unmarked === 1 ? "slot" : "slots"} to mark`}
+            </Link>
+          }
+        >
+          {comingUp.length === 0 ? (
+            <Empty href="/events/new" cta="Add an event">Nothing on the calendar in the next 30 days.</Empty>
+          ) : (
+            <ul className="-my-1 divide-y divide-stone-100">
+              {comingUp.map((e) => (
+                <li key={e.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <div>
+                    <Link href={`/events/${e.id}`} className="font-medium text-indigo-700 hover:underline">{e.title}</Link>
+                    <div className="text-xs text-stone-500">
+                      {e.starts_on === now ? "Today" : shortDate(e.starts_on)}{e.start_time && `, ${e.start_time}`}
+                    </div>
+                  </div>
+                  {e.registered > 0 && <span className="text-xs text-stone-500">{e.registered} registered</span>}
+                </li>
+              ))}
+            </ul>
           )}
         </Card>
         <Card title="Recent payments" icon="payments" tone="emerald" actions={<Link href="/payments" className="text-sm text-indigo-700 hover:underline">All</Link>}>

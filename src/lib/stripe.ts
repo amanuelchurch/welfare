@@ -50,6 +50,7 @@ function decodeMonths(value: string | undefined) {
  */
 export async function recordCheckout(session: Stripe.Checkout.Session) {
   if (session.payment_status !== "paid") return false;
+  if (session.metadata?.kind === "event") return recordEventCheckout(session);
   const months = decodeMonths(session.metadata?.months);
   const memberId = Number(session.metadata?.member_id);
   const reference =
@@ -69,6 +70,28 @@ export async function recordCheckout(session: Stripe.Checkout.Session) {
         VALUES (${memberId}, ${m.period}, ${m.amount}, ${today()}, 'Online (card)', ${reference},
                 'Paid by the member through the portal')`;
     }
+    return true;
+  });
+}
+
+/** Adds a paid event-registration checkout to what the registration has paid; safe to repeat. */
+async function recordEventCheckout(session: Stripe.Checkout.Session) {
+  const registrationId = Number(session.metadata?.registration_id);
+  const amount = Number(session.metadata?.amount);
+  if (!(amount > 0)) return false;
+
+  return sql.begin(async (tx) => {
+    const [r] = await tx<{ id: number; member_id: number | null }[]>`
+      SELECT id, member_id FROM event_registrations WHERE id = ${registrationId}`;
+    const inserted = await tx`
+      INSERT INTO online_payments (session_id, member_id, amount, registration_id)
+      VALUES (${session.id}, ${r?.member_id ?? null}, ${amount}, ${r?.id ?? null})
+      ON CONFLICT (session_id) DO NOTHING`;
+    if (!inserted.count || !r) return false;
+    await tx`
+      UPDATE event_registrations
+      SET amount_paid = amount_paid + ${amount}, paid_on = ${today()}, payment_method = 'Online (card)'
+      WHERE id = ${r.id}`;
     return true;
   });
 }

@@ -19,3 +19,5 @@ export async function allTags() {
     SELECT DISTINCT unnest(tags) AS tag FROM members ORDER BY 1`;
   return rows.map((r) => r.tag);
 }
+
+export const EVENT_KINDS = ["Service", "Conference", "Wedding", "Funeral", "Special event", "Meeting", "Outreach", "Other"];

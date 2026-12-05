@@ -94,3 +94,37 @@ export function daysUntilNext(date: string) {
   }
   return 365;
 }
+
+/** Add `n` days to a YYYY-MM-DD date. */
+export function addDays(date: string, n: number) {
+  const [y, m, d] = date.split("-").map(Number);
+  return dayOf(new Date(y, m - 1, d + n));
+}
+
+/** "Sun 14 Mar" — a short date for schedules. */
+export function shortDate(date: string) {
+  const [y, m, d] = date.split("-").map(Number);
+  const weekday = new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short" });
+  return `${weekday} ${d} ${MONTHS[m - 1]}`;
+}
+
+/** "09:00–11:30", "from 09:00", or "" when no time is set. */
+export function timeRange(start: string | null, end: string | null) {
+  if (start && end) return `${start}–${end}`;
+  if (start) return `from ${start}`;
+  return end ? `until ${end}` : "";
+}
+
+/** "14 Mar 2026", or "14 Mar – 16 Mar 2026" for an event over several days. */
+export function dateRange(start: string, end: string) {
+  if (start === end) return dateLabel(start);
+  return start.slice(0, 4) === end.slice(0, 4)
+    ? `${dateLabel(start).slice(0, -5)} – ${dateLabel(end)}`
+    : `${dateLabel(start)} – ${dateLabel(end)}`;
+}
+
+/** An HH:MM time from the form, or null when left empty. */
+export function optTime(form: FormData, key: string) {
+  const v = str(form, key);
+  return /^\d{2}:\d{2}$/.test(v) ? v : null;
+}

@@ -9,17 +9,20 @@ const LINKS: { href: string; label: string; icon: IconName }[] = [
   { href: "/", label: "Home", icon: "home" },
   { href: "/members", label: "Members", icon: "members" },
   { href: "/groups", label: "Cell groups", icon: "groups" },
+  { href: "/volunteers", label: "Volunteers", icon: "volunteer" },
+  { href: "/events", label: "Events", icon: "event" },
+  { href: "/messages", label: "Messages", icon: "message" },
   { href: "/payments", label: "Payments", icon: "payments" },
   { href: "/bereavements", label: "Bereavement", icon: "bereavement" },
   { href: "/expenses", label: "Expenses", icon: "expenses" },
   { href: "/settings", label: "Settings", icon: "settings" },
 ];
 
-/** The dark icon rail on wide screens, or a bar along the bottom on phones. */
+/** The dark icon rail on wide screens, or a bar along the bottom on phones (it scrolls sideways). */
 export function Nav({ variant }: { variant: "rail" | "bar" }) {
   const path = usePathname();
   return (
-    <nav className={variant === "rail" ? "flex flex-col gap-1 px-1.5" : "grid grid-cols-7"}>
+    <nav className={variant === "rail" ? "flex flex-col gap-1 px-1.5" : "flex overflow-x-auto [scrollbar-width:none]"}>
       {LINKS.map((l) => {
         const active = l.href === "/" ? path === "/" : path.startsWith(l.href);
         return (
@@ -28,6 +31,8 @@ export function Nav({ variant }: { variant: "rail" | "bar" }) {
             href={l.href}
             aria-current={active ? "page" : undefined}
             className={`flex flex-col items-center gap-1 rounded-md px-1 py-2 text-[11px] font-medium leading-none ${
+              variant === "bar" ? "min-w-[4.5rem] flex-1 shrink-0" : ""
+            } ${
               active ? "bg-white/15 text-white ring-1 ring-white/70" : "text-indigo-100/80 hover:bg-white/10 hover:text-white"
             }`}
           >

@@ -1,7 +1,9 @@
 import { notFound, redirect } from "next/navigation";
-import { sql, type Bereavement, type Payment } from "@/lib/db";
+import { sql, type Announcement, type Bereavement, type ChurchEvent, type Payment } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
-import { addMonths, currentPeriod, dateLabel, money, periodLabel, today } from "@/lib/format";
+import { addDays, addMonths, currentPeriod, dateLabel, dateRange, dayOf, money, periodLabel, shortDate, timeRange, today } from "@/lib/format";
+import { registrationClosed, stillOwed } from "@/lib/events";
+import { rota } from "@/lib/volunteers";
 import { unpaidMonths } from "@/lib/dues";
 import { getPortalMember, memberByToken } from "@/lib/portal";
 import { getStripe, recordCheckout, stripeCurrency } from "@/lib/stripe";
@@ -10,6 +12,11 @@ import {
   lockPortal,
   removeMyPhoto,
   reportBereavement,
+  cancelWelfareRequest,
+  cancelMyRegistration,
+  payMyRegistration,
+  registerMeForEvent,
+  requestWelfareEnrolment,
   startCheckout,
   unlockPortal,
   updateMyDetails,
@@ -32,7 +39,7 @@ export default async function PortalPage({
   const sp = await searchParams;
   const found = await memberByToken(token);
   if (!found) notFound();
-  const { churchName, currency, relationships } = await getSettings();
+  const { churchName, currency, relationships, defaultDues } = await getSettings();
   const member = await getPortalMember(token);
 
   if (!member) {
@@ -44,7 +51,7 @@ export default async function PortalPage({
             <div>
               <div className="text-xs font-semibold uppercase tracking-widest text-indigo-600">{churchName}</div>
               <h1 className="mt-1 text-xl font-bold">Welcome, {found.full_name.split(" ")[0]}</h1>
-              <p className="mt-1 text-sm text-stone-500">Enter your PIN to see your contributions.</p>
+              <p className="mt-1 text-sm text-stone-500">Enter your PIN to open your member page.</p>
             </div>
             <Flash error={sp.error} />
             <div>
@@ -103,7 +110,8 @@ export default async function PortalPage({
 
   const now = currentPeriod();
   const year = Number(now.slice(0, 4));
-  const [payments, cases, photo, [group], family] = await Promise.all([
+  const day = today();
+  const [payments, cases, photo, [group], family, announcements, events, serving] = await Promise.all([
     sql<Payment[]>`SELECT * FROM payments WHERE member_id = ${member.id} ORDER BY period DESC, id DESC`,
     sql<Bereavement[]>`SELECT * FROM bereavements WHERE member_id = ${member.id} ORDER BY created_at DESC`,
     photoUrl(member),
@@ -113,6 +121,20 @@ export default async function PortalPage({
     sql<{ full_name: string; family_role: string | null }[]>`
       SELECT full_name, family_role FROM members
       WHERE household_id = ${member.household_id ?? 0} AND id != ${member.id} ORDER BY lower(full_name)`,
+    sql<Announcement[]>`
+      SELECT * FROM announcements WHERE publish_on <= ${day} AND (expires_on IS NULL OR expires_on >= ${day})
+      ORDER BY publish_on DESC, id DESC`,
+    // Events open for registration, and any the member is registered for, in the next three months.
+    sql<(ChurchEvent & { room: string | null; registered: number; my_id: number | null; my_people: number | null; my_due: number | null; my_paid: number | null })[]>`
+      SELECT e.*, f.name AS room,
+        COALESCE((SELECT SUM(people) FROM event_registrations r WHERE r.event_id = e.id), 0)::int AS registered,
+        mine.id AS my_id, mine.people AS my_people, mine.amount_due AS my_due, mine.amount_paid AS my_paid
+      FROM events e
+      LEFT JOIN facilities f ON f.id = e.facility_id
+      LEFT JOIN event_registrations mine ON mine.event_id = e.id AND mine.member_id = ${member.id}
+      WHERE e.ends_on >= ${day} AND e.starts_on <= ${addDays(day, 90)} AND (e.registration OR mine.id IS NOT NULL)
+      ORDER BY e.starts_on, e.start_time NULLS FIRST`,
+    rota(sql`s.member_id = ${member.id} AND s.serves_on >= ${day} AND s.status = 'scheduled'`),
   ]);
   const byPeriod = new Map<string, number>();
   for (const p of payments) byPeriod.set(p.period, (byPeriod.get(p.period) ?? 0) + p.amount);
@@ -160,6 +182,50 @@ export default async function PortalPage({
         </form>
       </div>
       <Flash error={sp.error} saved={sp.saved} />
+
+      {announcements.length > 0 && (
+        <div className="mb-6 space-y-3">
+          {announcements.map((a) => (
+            <section key={a.id} className="rounded-lg border border-indigo-200 bg-indigo-50 px-5 py-4">
+              <h2 className="font-semibold text-indigo-950">{a.title}</h2>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-indigo-900">{a.body}</p>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {!member.in_welfare && (
+        <div id="welfare" className="scroll-mt-4">
+          <Card title="Join the welfare scheme">
+            {member.welfare_requested_at ? (
+              <div className="space-y-3 text-sm">
+                <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
+                  Your request to join was sent on {dateLabel(dayOf(member.welfare_requested_at))} and is waiting for the
+                  welfare committee. They will contact you once it is approved.
+                </p>
+                <form action={cancelWelfareRequest.bind(null, token)}>
+                  <ConfirmButton message="Withdraw your request to join the welfare scheme?" className="text-sm text-stone-500 underline hover:text-stone-800">
+                    Withdraw my request
+                  </ConfirmButton>
+                </form>
+              </div>
+            ) : (
+              <form action={requestWelfareEnrolment.bind(null, token)} className="space-y-3 text-sm">
+                <p className="text-stone-700">
+                  Would you like to join the church welfare scheme? Members give a monthly contribution
+                  {defaultDues > 0 && <> of <span className="font-semibold">{money(defaultDues, currency)}</span></>}, and the
+                  fund supports members and their families when a loved one dies.
+                </p>
+                <p className="text-stone-500">
+                  The welfare committee will review your request. Once approved, contributions start from that month and you
+                  can pay here.
+                </p>
+                <button className={btn}>Yes, I want to join</button>
+              </form>
+            )}
+          </Card>
+        </div>
+      )}
 
       {member.in_welfare && (
       <>
@@ -257,6 +323,83 @@ export default async function PortalPage({
         </Card>
       </div>
       </>
+      )}
+
+      {(events.length > 0 || serving.length > 0) && (
+        <div className="mt-6 scroll-mt-4 space-y-6" id="events">
+          {events.length > 0 && (
+            <Card title="Events">
+              <ul className="-my-2 divide-y divide-stone-100">
+                {events.map((e) => {
+                  const closed = registrationClosed(e, e.registered);
+                  const due = e.my_id ? stillOwed({ amount_due: e.my_due ?? 0, amount_paid: e.my_paid ?? 0 }) : 0;
+                  return (
+                    <li key={e.id} className="py-3 text-sm">
+                      <div className="font-medium">{e.title}</div>
+                      <div className="text-xs text-stone-500">
+                        {[dateRange(e.starts_on, e.ends_on), timeRange(e.start_time, e.end_time), e.room ?? e.location].filter(Boolean).join(" · ")}
+                        {e.fee > 0 && ` · ${money(e.fee, currency)} per person`}
+                      </div>
+                      {e.description && <p className="mt-1 whitespace-pre-wrap text-stone-600">{e.description}</p>}
+                      <div className="mt-2">
+                        {e.my_id ? (
+                          <div className="flex flex-wrap items-center gap-3">
+                            <span className="font-medium text-emerald-700">
+                              You&apos;re registered{e.my_people && e.my_people > 1 ? ` (${e.my_people} people)` : ""}
+                            </span>
+                            {due > 0 && (
+                              canPayOnline ? (
+                                <form action={payMyRegistration.bind(null, token, e.my_id)}>
+                                  <button className={btn}>Pay {money(due, currency)}</button>
+                                </form>
+                              ) : (
+                                <span className="text-stone-600">{money(due, currency)} to pay at the church office</span>
+                              )
+                            )}
+                            {!e.my_paid && (
+                              <form action={cancelMyRegistration.bind(null, token, e.my_id)}>
+                                <ConfirmButton message={`Cancel your registration for ${e.title}?`} className="text-sm text-stone-500 underline hover:text-stone-800">
+                                  Cancel
+                                </ConfirmButton>
+                              </form>
+                            )}
+                          </div>
+                        ) : closed ? (
+                          <span className="text-stone-500">{closed}</span>
+                        ) : (
+                          <form action={registerMeForEvent.bind(null, token, e.id)} className="flex flex-wrap items-center gap-2">
+                            <select name="people" defaultValue="1" aria-label="How many people" className={`${input} w-auto py-1.5`}>
+                              {Array.from({ length: 8 }, (_, i) => (
+                                <option key={i + 1} value={i + 1}>{i === 0 ? "Just me" : `Me + ${i}`}</option>
+                              ))}
+                            </select>
+                            <button className={btn}>{e.fee > 0 && canPayOnline ? "Register and pay" : "Register"}</button>
+                          </form>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          )}
+
+          {serving.length > 0 && (
+            <Card title="When I'm serving">
+              <ul className="-my-1 divide-y divide-stone-100 text-sm">
+                {serving.map((s) => (
+                  <li key={s.id} className="flex flex-wrap justify-between gap-2 py-2">
+                    <span className="font-medium">{s.serves_on === day ? "Today" : shortDate(s.serves_on)}{s.start_time && `, ${s.start_time}`}</span>
+                    <span className="text-stone-600">
+                      {s.team}{s.position && ` · ${s.position}`}{s.event_title && ` · ${s.event_title}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-xs text-stone-500">Can&apos;t make it? Please let your team leader know as soon as you can.</p>
+            </Card>
+          )}
+        </div>
       )}
 
       <div className="mt-6 scroll-mt-4" id="details">

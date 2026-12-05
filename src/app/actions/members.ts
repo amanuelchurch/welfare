@@ -25,6 +25,7 @@ function readMember(form: FormData, back: string) {
     // Members outside the welfare scheme owe nothing, which keeps them out of dues tracking.
     in_welfare: inWelfare,
     monthly_dues: inWelfare ? num(form, "monthly_dues") : 0,
+    ...(inWelfare && { welfare_requested_at: null }), // enrolling answers any request from the portal
     status: str(form, "status") || "active",
     notes: str(form, "notes") || null,
     date_of_birth: optDate(form, "date_of_birth"),
@@ -213,4 +214,27 @@ async function dropEmptyHousehold(tx: postgres.TransactionSql, household: number
   if (left.length > 1) return;
   await tx`UPDATE members SET household_id = NULL, family_role = NULL WHERE household_id = ${household}`;
   await tx`DELETE FROM households WHERE id = ${household}`;
+}
+
+/**
+ * Enrols a member who asked from their portal to join the welfare scheme. Contributions are owed
+ * from this month, so the join date becomes today.
+ */
+export async function approveWelfareRequest(id: number, form: FormData) {
+  await requireUser();
+  const back = "/members/signups";
+  const dues = num(form, "monthly_dues");
+  if (!(dues >= 0)) redirect(`${back}?error=${encodeURIComponent("Monthly contribution must be a number.")}`);
+  await sql`
+    UPDATE members SET in_welfare = true, monthly_dues = ${dues}, join_date = ${today()}, welfare_requested_at = NULL
+    WHERE id = ${id} AND welfare_requested_at IS NOT NULL`;
+  revalidatePath("/", "layout");
+  redirect(`/members/${id}?saved=` + encodeURIComponent("Enrolled in the welfare scheme. Let the member know."));
+}
+
+export async function declineWelfareRequest(id: number) {
+  await requireUser();
+  await sql`UPDATE members SET welfare_requested_at = NULL WHERE id = ${id}`;
+  revalidatePath("/", "layout");
+  redirect("/members/signups?saved=Request+declined");
 }

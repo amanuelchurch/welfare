@@ -90,7 +90,9 @@ export default async function MembersPage({
                 AND paid_this_month < monthly_dues`
           : sql``}
       ORDER BY ${COLUMNS[sort].by()} ${dir === "desc" ? sql`DESC` : sql`ASC`} NULLS LAST, lower(full_name)`,
-    sql<{ n: number }[]>`SELECT COUNT(*)::int AS n FROM signups`,
+    sql<{ n: number }[]>`
+      SELECT (SELECT COUNT(*) FROM signups)::int
+        + (SELECT COUNT(*) FROM members WHERE welfare_requested_at IS NOT NULL AND NOT in_welfare)::int AS n`,
     sql<{ id: number; name: string }[]>`SELECT id, name FROM cell_groups ORDER BY lower(name)`,
     allTags(),
   ]);
@@ -159,7 +161,7 @@ export default async function MembersPage({
             <Link href="/members/new" className={btnGhost}>New</Link>
             {pendingSignups > 0 && (
               <Link href="/members/signups" className={btnGhost}>
-                Sign-ups <span className="rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">{pendingSignups}</span>
+                Waiting for approval <span className="rounded-full bg-amber-100 px-1.5 text-xs font-semibold text-amber-800">{pendingSignups}</span>
               </Link>
             )}
             <ExportLink kind="members">Export CSV</ExportLink>

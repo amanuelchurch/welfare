@@ -11,6 +11,9 @@ const QUICK = [
   { href: "/payments/new", label: "Record payment" },
   { href: "/bereavements/new", label: "Record bereavement" },
   { href: "/expenses/new", label: "Record expense" },
+  { href: "/events/new", label: "New event" },
+  { href: "/volunteers/people", label: "Register volunteer" },
+  { href: "/messages/new", label: "Send message" },
 ];
 
 const menuItem = "block w-full px-4 py-2 text-left text-stone-700 hover:bg-indigo-50 hover:text-indigo-800";
@@ -20,7 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { churchName } = await getSettings();
   return (
     <div className="min-h-screen bg-[#eef1f6]">
-      <aside className="no-print fixed inset-y-0 left-0 z-20 hidden w-[84px] flex-col bg-indigo-950 pb-4 pt-3 lg:flex">
+      <aside className="no-print fixed inset-y-0 left-0 z-20 hidden w-[84px] flex-col overflow-y-auto bg-indigo-950 pb-4 pt-3 lg:flex">
         <Link href="/" className="mb-4 flex justify-center" aria-label="Home">
           <Badge className="h-10 w-10" />
         </Link>

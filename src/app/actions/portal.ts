@@ -20,6 +20,8 @@ import {
 } from "@/lib/portal";
 import { encodeMonths, getStripe, stripeCurrency, toMinorUnits } from "@/lib/stripe";
 import { deletePhoto, readPhoto, savePhoto } from "@/lib/photos";
+import { eventCheckoutUrl, registeredPeople, registrationClosed } from "@/lib/events";
+import type { ChurchEvent } from "@/lib/db";
 
 const fail = (back: string, msg: string) => redirect(`${back}?error=${encodeURIComponent(msg)}`);
 
@@ -177,6 +179,21 @@ export async function removeMyPhoto(token: string) {
   redirect(`/m/${token}?saved=${encodeURIComponent("Your photo was removed.")}`);
 }
 
+/** A church member outside the welfare scheme asks to join it; an admin approves the request. */
+export async function requestWelfareEnrolment(token: string) {
+  const member = await requirePortalMember(token);
+  await sql`UPDATE members SET welfare_requested_at = now() WHERE id = ${member.id} AND NOT in_welfare`;
+  revalidatePath("/", "layout");
+  redirect(`/m/${token}?saved=${encodeURIComponent("Thank you! Your request to join the welfare scheme was sent.")}#welfare`);
+}
+
+export async function cancelWelfareRequest(token: string) {
+  const member = await requirePortalMember(token);
+  await sql`UPDATE members SET welfare_requested_at = NULL WHERE id = ${member.id}`;
+  revalidatePath("/", "layout");
+  redirect(`/m/${token}?saved=${encodeURIComponent("Your request was withdrawn.")}#welfare`);
+}
+
 /** Members keep their own contact details up to date from the portal. */
 export async function updateMyDetails(token: string, form: FormData) {
   const member = await requirePortalMember(token);
@@ -192,4 +209,44 @@ export async function updateMyDetails(token: string, form: FormData) {
   await sql`UPDATE members SET ${sql(details)} WHERE id = ${member.id}`;
   revalidatePath("/members");
   redirect(`/m/${token}?saved=${encodeURIComponent("Your details were saved. Thank you!")}#details`);
+}
+
+/** A member registers themselves (and anyone coming with them) for an event from their portal. */
+export async function registerMeForEvent(token: string, eventId: number, form: FormData) {
+  const member = await requirePortalMember(token);
+  const back = `/m/${token}`;
+  const [event] = await sql<ChurchEvent[]>`SELECT * FROM events WHERE id = ${eventId}`;
+  if (!event) redirect(back);
+  const people = Math.max(1, Math.min(20, Math.floor(Number(str(form, "people")) || 1)));
+  const closed = registrationClosed(event, await registeredPeople(eventId), people);
+  if (closed) fail(`${back}#events`, closed);
+  const amountDue = Math.round(event.fee * people * 100) / 100;
+  const [created] = await sql<{ id: number }[]>`
+    INSERT INTO event_registrations (event_id, member_id, full_name, people, amount_due, source)
+    VALUES (${eventId}, ${member.id}, ${member.full_name}, ${people}, ${amountDue}, 'portal')
+    ON CONFLICT (event_id, member_id) WHERE member_id IS NOT NULL DO NOTHING
+    RETURNING id`;
+  revalidatePath(`/events/${eventId}`);
+  if (created && amountDue > 0) {
+    const url = await eventCheckoutUrl(created.id, back);
+    if (url) redirect(url);
+  }
+  redirect(`${back}?saved=${encodeURIComponent(`You're registered for ${event.title}.`)}#events`);
+}
+
+export async function cancelMyRegistration(token: string, registrationId: number) {
+  const member = await requirePortalMember(token);
+  // Once something is paid, the church office handles it (and any refund).
+  await sql`
+    DELETE FROM event_registrations WHERE id = ${registrationId} AND member_id = ${member.id} AND amount_paid = 0`;
+  revalidatePath("/events", "layout");
+  redirect(`/m/${token}?saved=${encodeURIComponent("Your registration was cancelled.")}#events`);
+}
+
+export async function payMyRegistration(token: string, registrationId: number) {
+  const member = await requirePortalMember(token);
+  const [mine] = await sql`SELECT 1 FROM event_registrations WHERE id = ${registrationId} AND member_id = ${member.id}`;
+  const url = mine ? await eventCheckoutUrl(registrationId, `/m/${token}`) : null;
+  if (!url) fail(`/m/${token}`, "Online payment couldn't be started. Please pay at the church office.");
+  redirect(url!);
 }

@@ -102,24 +102,30 @@ export async function bereavementMessage(
   }
 }
 
-/** sms: and WhatsApp links that open the admin's own messaging app with the message filled in. */
-export async function shareLinks(phone: string | null, message: string) {
-  const text = encodeURIComponent(message);
+/**
+ * The international number without "+" (e.g. 251911234567), or "" if it can't be worked out: the
+ * number as given if it starts with + (or 00), otherwise a leading 0 swapped for the country code.
+ */
+export function intlNumber(phone: string | null, countryCode: string) {
   const raw = phone?.trim() ?? "";
-  // WhatsApp needs the international number without "+": use the number as given if it starts with
-  // + (or 00), otherwise swap a leading 0 for the country code from Settings.
-  const { countryCode } = await getSettings();
   const digits = raw.replace(/\D/g, "");
-  const intl = raw.startsWith("+")
+  return raw.startsWith("+")
     ? digits
     : digits.startsWith("00")
       ? digits.slice(2)
       : countryCode && digits.startsWith("0")
         ? countryCode + digits.slice(1)
         : "";
+}
+
+/** sms: and WhatsApp links that open the admin's own messaging app with the message filled in. */
+export async function shareLinks(phone: string | null, message: string) {
+  const text = encodeURIComponent(message);
+  const raw = phone?.trim() ?? "";
+  const { countryCode } = await getSettings();
   return {
     sms: raw ? `sms:${raw.replace(/[^\d+]/g, "")}?&body=${text}` : null,
-    whatsapp: `https://wa.me/${intl}?text=${text}`,
+    whatsapp: `https://wa.me/${intlNumber(raw, countryCode)}?text=${text}`,
   };
 }
 

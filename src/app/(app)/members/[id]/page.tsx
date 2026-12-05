@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { sql, type Bereavement, type Member, type Payment } from "@/lib/db";
+import { sql, type Bereavement, type Member, type Payment, type Volunteer } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
-import { currentPeriod, dateLabel, money, periodLabel, yearsSince } from "@/lib/format";
+import { currentPeriod, dateLabel, dateRange, money, periodLabel, today, yearsSince } from "@/lib/format";
+import { rota } from "@/lib/volunteers";
+import { registerVolunteer, removeVolunteer, updateVolunteer } from "@/app/actions/volunteers";
+import { Rota } from "@/components/rota";
 import { unpaidMonths } from "@/lib/dues";
 import { baseUrl, inviteMessage, isLocked, qrSvg, shareLinks } from "@/lib/portal";
 import { deletePayment } from "@/app/actions/payments";
@@ -24,7 +27,7 @@ import { PaymentForm } from "@/components/payment-form";
 import { MonthGrid } from "@/components/month-grid";
 import { CopyButton } from "@/components/copy-button";
 import { Icon } from "@/components/icons";
-import { Avatar, btn, btnGhost, Card, CaseStatusBadge, Field, Flash, input, PageHeader, Section, StatusBadge } from "@/components/ui";
+import { Avatar, btn, btnGhost, Card, CaseStatusBadge, Field, Flash, input, label, PageHeader, Section, StatusBadge } from "@/components/ui";
 
 type Relative = Pick<Member, "id" | "full_name" | "family_role" | "date_of_birth" | "portal_token"> & { photo_v: number | null };
 
@@ -48,7 +51,8 @@ export default async function MemberPage({
     getSettings(),
   ]);
   if (!member) notFound();
-  const [[group], family, others] = await Promise.all([
+  const day = today();
+  const [[group], family, others, [volunteer], teams, serving, [served], events] = await Promise.all([
     sql<{ id: number; name: string; meeting_day: string | null }[]>`
       SELECT id, name, meeting_day FROM cell_groups WHERE id = ${member.cell_group_id ?? 0}`,
     sql<Relative[]>`
@@ -60,6 +64,19 @@ export default async function MemberPage({
       SELECT id, full_name, member_no FROM members
       WHERE id != ${id} AND household_id IS DISTINCT FROM ${member.household_id ?? -1}
       ORDER BY lower(full_name)`,
+    sql<Volunteer[]>`SELECT * FROM volunteers WHERE member_id = ${id}`,
+    sql<{ id: number; name: string; position: string | null }[]>`
+      SELECT t.id, t.name, tm.position FROM team_members tm JOIN ministry_teams t ON t.id = tm.team_id
+      WHERE tm.member_id = ${id} ORDER BY lower(t.name)`,
+    rota(sql`s.member_id = ${id} AND s.serves_on >= ${day}`),
+    sql<{ served: number; absent: number; last: string | null }[]>`
+      SELECT COUNT(*) FILTER (WHERE status = 'served')::int AS served, COUNT(*) FILTER (WHERE status = 'absent')::int AS absent,
+        max(serves_on) FILTER (WHERE status = 'served') AS last
+      FROM volunteer_shifts WHERE member_id = ${id}`,
+    sql<{ id: number; event_id: number; title: string; starts_on: string; ends_on: string; people: number; attended: boolean }[]>`
+      SELECT r.id, e.id AS event_id, e.title, e.starts_on, e.ends_on, r.people, r.attended
+      FROM event_registrations r JOIN events e ON e.id = r.event_id
+      WHERE r.member_id = ${id} ORDER BY e.starts_on DESC LIMIT 10`,
   ]);
   const now = currentPeriod();
   const year = Number(sp.year) || Number(now.slice(0, 4));
@@ -116,6 +133,9 @@ export default async function MemberPage({
         actions={
           <>
             {member.in_welfare && <Link href={`/bereavements/new?member=${id}`} className={btnGhost}>Record bereavement</Link>}
+            {member.status !== "deceased" && (member.phone || member.email) && (
+              <Link href={`/messages/new?audience=member:${id}&channel=${member.phone ? "sms" : "email"}`} className={btnGhost}>Send message</Link>
+            )}
             <Link href={edit} className={btnGhost}>Edit</Link>
           </>
         }
@@ -226,6 +246,11 @@ export default async function MemberPage({
         <div className="space-y-4 lg:col-span-5">
           {!member.in_welfare && (
             <Card title="Welfare scheme" icon="payments" tone="slate">
+              {member.welfare_requested_at && (
+                <Link href="/members/signups" className="mb-3 block rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 hover:bg-emerald-100">
+                  <span className="font-semibold">Asked to join from the member portal.</span> Review the request →
+                </Link>
+              )}
               <p className="text-sm text-stone-600">
                 {member.full_name} is on the church register but not in the welfare scheme, so no contributions are expected
                 and bereavement support isn&apos;t recorded for them.
@@ -357,6 +382,101 @@ export default async function MemberPage({
               )}
             </Card>
           </div>
+
+          <div id="volunteering" className="scroll-mt-20">
+            <Card title="Volunteering" icon="volunteer" tone="rose">
+              {!volunteer ? (
+                member.status === "active" ? (
+                  <form action={registerVolunteer.bind(null, `${back}#volunteering`)} className="space-y-3">
+                    <input type="hidden" name="member_id" value={id} />
+                    <p className="text-sm text-stone-500">Not a volunteer. Register them to put them on ministry teams and the rota.</p>
+                    <input name="skills" aria-label="Skills and gifts" placeholder="Skills and gifts (optional)" className={input} />
+                    <input name="availability" aria-label="Available" placeholder="When they're available (optional)" className={input} />
+                    <button className={btnGhost}>Register as volunteer</button>
+                  </form>
+                ) : (
+                  <p className="text-sm text-stone-500">Not a volunteer.</p>
+                )
+              ) : (
+                <>
+                  <dl className="mb-3 grid grid-cols-3 gap-2 text-center">
+                    {[
+                      { label: "Served", value: served.served },
+                      { label: "Absent", value: served.absent },
+                      { label: "Last served", value: served.last ? dateLabel(served.last) : "—" },
+                    ].map((x) => (
+                      <div key={x.label} className="rounded-md bg-stone-50 px-2 py-1.5">
+                        <dt className="text-[11px] text-stone-500">{x.label}</dt>
+                        <dd className="text-sm font-semibold tabular-nums">{x.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  {!volunteer.active && <p className="mb-2 text-sm font-medium text-stone-500">Stepped down from volunteering.</p>}
+                  <div className="mb-3 text-sm">
+                    <span className="text-xs text-stone-500">Teams: </span>
+                    {teams.length === 0 ? (
+                      <span className="text-stone-500">none yet</span>
+                    ) : (
+                      teams.map((t, i) => (
+                        <span key={t.id}>
+                          {i > 0 && ", "}
+                          <Link href={`/volunteers/teams/${t.id}`} className="text-indigo-700 hover:underline">{t.name}</Link>
+                          {t.position && <span className="text-stone-500"> ({t.position})</span>}
+                        </span>
+                      ))
+                    )}
+                  </div>
+                  {serving.length > 0 && <div className="mb-3"><Rota shifts={serving} back={`${back}#volunteering`} show={["team"]} /></div>}
+                  <details>
+                    <summary className="cursor-pointer text-sm font-medium text-indigo-700">Volunteer details</summary>
+                    <form action={updateVolunteer.bind(null, id)} className="mt-2 space-y-2">
+                      <div>
+                        <label className={label}>Skills and gifts</label>
+                        <input name="skills" defaultValue={volunteer.skills ?? ""} className={input} />
+                      </div>
+                      <div>
+                        <label className={label}>Available</label>
+                        <input name="availability" defaultValue={volunteer.availability ?? ""} className={input} />
+                      </div>
+                      <div>
+                        <label className={label}>Notes</label>
+                        <textarea name="notes" rows={2} defaultValue={volunteer.notes ?? ""} className={input} />
+                      </div>
+                      <label className="flex items-center gap-2 text-sm">
+                        <input type="checkbox" name="active" defaultChecked={volunteer.active} className="h-4 w-4 accent-indigo-700" />
+                        Still volunteering
+                      </label>
+                      <p className="text-xs text-stone-500">Volunteer since {dateLabel(volunteer.since)}</p>
+                      <div className="flex items-center gap-4">
+                        <button className={btnGhost}>Save</button>
+                        <ConfirmButton message="Remove them from the volunteer register and every team? Their serving record is kept." formAction={removeVolunteer.bind(null, id)}>
+                          Remove from register
+                        </ConfirmButton>
+                      </div>
+                    </form>
+                  </details>
+                </>
+              )}
+            </Card>
+          </div>
+
+          {events.length > 0 && (
+            <Card title="Events" icon="event" tone="cyan" count={events.length}>
+              <ul className="-my-1 divide-y divide-stone-100">
+                {events.map((e) => (
+                  <li key={e.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    <div>
+                      <Link href={`/events/${e.event_id}`} className="font-medium text-indigo-700 hover:underline">{e.title}</Link>
+                      <div className="text-xs text-stone-500">{dateRange(e.starts_on, e.ends_on)}{e.people > 1 && ` · ${e.people} people`}</div>
+                    </div>
+                    <span className="text-xs text-stone-500">
+                      {e.attended ? "Came" : e.ends_on < day ? "Didn't come" : "Registered"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
 
           {(member.in_welfare || cases.length > 0) && (
           <Card

@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { baseUrl, qrSvg } from "@/lib/portal";
 import { getStripe, stripeCurrency } from "@/lib/stripe";
+import { canSend } from "@/lib/messaging";
 import { saveSettings } from "@/app/actions/settings";
 import { addAdmin, changePassword } from "@/app/actions/auth";
 import { ExportLink, btn, btnGhost, Card, Flash, input, label, PageHeader } from "@/components/ui";
@@ -136,6 +137,42 @@ export default async function SettingsPage({
             </div>
           </Card>
 
+          <Card title="Messaging" icon="message" tone="indigo">
+            <ul className="space-y-1.5 text-sm text-stone-600">
+              <li>
+                SMS (Twilio):{" "}
+                {canSend("sms") ? (
+                  <span className="font-medium text-emerald-700">on</span>
+                ) : (
+                  <span className="font-medium text-amber-700">off: set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM</span>
+                )}
+                {canSend("sms") && !s.countryCode && (
+                  <span className="block text-xs text-amber-700">Set the country calling code above, or numbers without + can&apos;t be texted.</span>
+                )}
+              </li>
+              <li>
+                Email (Resend):{" "}
+                {canSend("email") ? (
+                  <span className="font-medium text-emerald-700">on</span>
+                ) : (
+                  <span className="font-medium text-amber-700">off: set RESEND_API_KEY and EMAIL_FROM</span>
+                )}
+              </li>
+              <li>
+                Scheduled sending:{" "}
+                {process.env.CRON_SECRET ? (
+                  <span className="font-medium text-emerald-700">cron secret set</span>
+                ) : (
+                  <span className="font-medium text-amber-700">set CRON_SECRET and call /api/cron every 15 minutes</span>
+                )}
+                <span className="block text-xs text-stone-500">
+                  Without it, scheduled messages and follow-ups go out whenever an admin opens the dashboard or Messages.
+                </span>
+              </li>
+            </ul>
+            <p className="mt-3 text-xs text-stone-500">While a service is off, messages wait for you to send them from your own phone or email.</p>
+          </Card>
+
           <Card title="Backup" icon="info" tone="sky">
             <p className="text-sm text-stone-600">
               Download your records as spreadsheets (CSV, opens in Excel). All data is also stored in the file{" "}
@@ -146,6 +183,10 @@ export default async function SettingsPage({
               <ExportLink kind="payments">Payments</ExportLink>
               <ExportLink kind="expenses">Expenses</ExportLink>
               <ExportLink kind="bereavements">Bereavements</ExportLink>
+              <ExportLink kind="attendance">Cell attendance</ExportLink>
+              <ExportLink kind="volunteers">Volunteers</ExportLink>
+              <ExportLink kind="rota">Volunteer rota</ExportLink>
+              <ExportLink kind="registrations">Event registrations</ExportLink>
             </div>
           </Card>
         </div>

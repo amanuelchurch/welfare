@@ -71,6 +71,7 @@ export type Member = {
   cell_group_id: number | null;
   household_id: number | null;
   family_role: string | null;
+  welfare_requested_at: Date | null;
 };
 
 export type CellGroup = {
@@ -138,4 +139,139 @@ export type Expense = {
   member_id: number | null;
   bereavement_id: number | null;
   description: string | null;
+};
+
+export type Facility = {
+  id: number;
+  name: string;
+  capacity: number | null;
+  notes: string | null;
+};
+
+// Named so it doesn't clash with the browser's Event type.
+export type ChurchEvent = {
+  id: number;
+  title: string;
+  kind: string;
+  starts_on: string;
+  ends_on: string;
+  start_time: string | null;
+  end_time: string | null;
+  facility_id: number | null;
+  location: string | null;
+  description: string | null;
+  contact_name: string | null;
+  contact_phone: string | null;
+  registration: boolean;
+  capacity: number | null;
+  fee: number;
+  public_token: string;
+};
+
+export type EventRegistration = {
+  id: number;
+  event_id: number;
+  member_id: number | null;
+  full_name: string;
+  phone: string | null;
+  email: string | null;
+  people: number;
+  amount_due: number;
+  amount_paid: number;
+  paid_on: string | null;
+  payment_method: string | null;
+  attended: boolean;
+  source: "admin" | "portal" | "public" | "walk-in";
+  created_at: Date;
+};
+
+export type FacilityBooking = {
+  id: number;
+  facility_id: number;
+  title: string;
+  booked_on: string;
+  start_time: string | null;
+  end_time: string | null;
+  booked_by: string | null;
+  notes: string | null;
+};
+
+export type MinistryTeam = {
+  id: number;
+  name: string;
+  leader_id: number | null;
+  positions: string[];
+  description: string | null;
+};
+
+export type Volunteer = {
+  member_id: number;
+  since: string;
+  skills: string | null;
+  availability: string | null;
+  notes: string | null;
+  active: boolean;
+};
+
+export type ShiftStatus = "scheduled" | "served" | "absent";
+
+export type VolunteerShift = {
+  id: number;
+  team_id: number;
+  member_id: number;
+  position: string | null;
+  serves_on: string;
+  start_time: string | null;
+  event_id: number | null;
+  notes: string | null;
+  status: ShiftStatus;
+  reminded_at: Date | null;
+};
+
+export type Channel = "sms" | "email";
+export type MessageStatus = "scheduled" | "sending" | "sent" | "failed" | "manual" | "cancelled";
+
+export type Message = {
+  id: number;
+  channel: Channel;
+  audience: string;
+  audience_label: string;
+  subject: string | null;
+  body: string;
+  kind: "message" | "announcement" | "reminder" | "follow-up";
+  send_at: Date;
+  status: MessageStatus;
+  sent_at: Date | null;
+  created_by: string | null;
+  created_at: Date;
+};
+
+export type MessageRecipient = {
+  id: number;
+  message_id: number;
+  member_id: number | null;
+  name: string;
+  address: string | null;
+  status: "pending" | "sent" | "failed" | "skipped";
+  error: string | null;
+};
+
+export type Announcement = {
+  id: number;
+  title: string;
+  body: string;
+  publish_on: string;
+  expires_on: string | null;
+};
+
+export type FollowUpRule = {
+  id: number;
+  name: string;
+  trigger: string;
+  days: number;
+  channel: Channel;
+  subject: string | null;
+  body: string;
+  active: boolean;
+  created_at: Date;
 };
